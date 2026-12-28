@@ -1,0 +1,6 @@
+node_modules/
+firmware/mdk/
+firmware/*.elf
+firmware/*.hex
+__pycache__/
+.DS_Store

@@ -1,0 +1,24 @@
+/* The frame around every page. Loaded last, so it wins over datasheet.css and lessons.css. */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:8px;background:var(--bg);padding:10px;z-index:30}
+.frame,.sub,.end{padding-inline:max(16px,calc((100vw - 1240px)/2))}
+.frame{background:var(--deep);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;position:sticky;top:0;z-index:20;min-height:60px}
+.logo{color:#fff;text-decoration:none;font:700 26px/44px var(--cond)}
+.menu{display:flex;margin-inline:-10px;flex:1 0 auto}.menu a{color:#fff;text-decoration:none;font:500 17px/24px var(--cond);padding:16px 10px;border-bottom:4px solid transparent;white-space:nowrap}.menu a:hover{background:#ffffff1c}.menu a[aria-current]{border-color:var(--gold)}.menu b{background:var(--gold);color:#17191c;border-radius:10px;padding:1px 8px;margin-left:3px}
+.frame .find{position:relative;flex:0 1 300px}.frame .find input{width:100%;color:var(--ink)}
+#hits{position:absolute;right:0;top:50px;width:min(440px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px #0005;z-index:25}
+#hits a{display:block;padding:10px 14px;text-decoration:none;color:inherit;border-bottom:1px solid var(--line)}#hits a:hover,#hits a:focus,#hits a.on{background:var(--soft)}#hits small{display:block;color:var(--dim);font-size:14px}#hits p{padding:14px}
+.sub{background:var(--board);display:flex;gap:4px;overflow-x:auto;position:sticky;top:60px;z-index:10;border-bottom:1px solid #ffffff40}.sub[hidden]{display:none}
+.sub a:first-child{margin-left:-12px}.sub a{flex:none;color:#fff;text-decoration:none;padding:11px 12px;font:500 16px var(--cond);border-bottom:4px solid transparent}.sub a:hover{background:#ffffff1c}.sub a[aria-current]{border-color:var(--gold)}.sub small{opacity:.85;font-size:14px}
+html{scroll-padding-top:124px}
+.end{background:var(--deep);color:#fff;padding-block:28px;font-size:15px}.end p{max-width:90ch}.end p+p{margin-top:10px}.end a{color:#fff}
+.learnit{margin-top:14px}
+/* front page */
+.front{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(24px,4vw,56px);align-items:center}.front>*{margin:0}.front h1{font-size:clamp(44px,6vw,72px)}.front p{font-size:18px;margin-top:14px}.front .row{margin-top:22px}
+.front #trace svg{min-width:0;max-width:none}.front #tracesay{font-size:16px;margin-top:12px;min-height:4.7em}.board .pill{color:#fff}.board .pill[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#17191c}
+.front #trace .die2{stroke:#ffffff30}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px)}.doors>div{display:flex;flex-direction:column;gap:14px;align-items:flex-start}.doors .meter{width:100%}.doors h2{font-size:clamp(28px,3.4vw,40px)}
+.links{list-style:none;margin:0;padding:0;width:100%}.links a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);text-decoration:none;font:600 18px/1.25 var(--cond);min-height:48px}.links a:hover{text-decoration:underline}.links span{font:400 15px var(--sans);color:var(--dim);text-align:right}
+@media(max-width:1000px){.frame{position:static}.sub{top:0}html{scroll-padding-top:60px}.front{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.frame{padding-block:8px 0;column-gap:16px}.frame .find{flex:1 1 200px;order:1}.menu{order:2;flex:1 0 100%;overflow-x:auto}.menu a{padding-block:11px 9px}}
+@media(max-width:640px){.doors{grid-template-columns:minmax(0,1fr)}.front #trace svg{min-width:700px}.front #trace::before{color:#d7e6f5}.menu a{font-size:16px;padding-inline:8px}.menu{margin-inline:-8px}}

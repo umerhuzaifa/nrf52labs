@@ -1,0 +1,31 @@
+/* Puts the datasheet and the lessons behind one menu, and draws the front page. */
+{
+const $ = s => document.querySelector(s), main = $('#main'), D = window.Datasheet, C = window.Course;
+const MENU = [['home', 'Home'], ['inside', 'Datasheet'], ['lessons', 'Lessons'], ['setup', 'Set up'], ['scores', 'Scores']];
+let here = 'home';
+const menu = () => { $('#menu').innerHTML = MENU.map(([h, t]) => `<a href="#${h}"${h === here ? ' aria-current="page"' : ''}>${t}${h === 'scores' ? ` <b>${C.total()}</b>` : ''}</a>`).join(''); };
+const home = () => {
+  const n = C.next(), any = C.total() > 0, s = D.studied(), all = D.count;
+  main.innerHTML = `<section class="band board"><div class="front"><div><h1>nrf52labs</h1><p>Learn the nRF52833, the chip inside the micro:bit V2. It is a small computer and a 2.4 GHz radio in one package. Look things up in the datasheet, then make them work in the lessons.</p><div class="row"><a class="btn gold" href="#lesson-${n}">${any ? `Continue with lesson ${n}` : 'Start lesson 1'}</a><a class="pill" href="#inside">Open the datasheet</a></div></div>
+    <div><div class="wide" id="trace" tabindex="0" role="group" aria-label="Signal path diagram"></div><p id="tracesay" aria-live="polite"></p><div class="row" id="routes"></div></div></div></section>
+  <section class="band"><div class="doors"><div><h2>Interactive datasheet</h2><p>${s ? `You have studied ${s} of ${all} hardware blocks.` : `All ${all} hardware blocks, every pin and every register.`}</p><div class="meter"><i style="width:${s / all * 100}%"></i></div>
+      <ul class="links">${[['inside', 'Inside the chip', 'clickable diagram'], ['pins', 'Pins', 'three packages'], ['blocks', 'Hardware blocks', 'registers and bits'], ['gotchas', 'Gotchas', 'common traps'], ['memory', 'Memory, clocks, power', 'battery estimate'], ['ratings', 'Ratings', 'safe limits'], ['microbit', 'micro:bit V2', 'board wiring']].map(([h, t, d]) => `<li><a href="#${h}">${t}<span>${d}</span></a></li>`).join('')}</ul></div>
+    <div><h2>${C.count} lessons</h2><p>${any ? `You have ${C.total().toLocaleString('en-US')} of ${(C.count * 100).toLocaleString('en-US')} points.` : 'A diagram, a simulator, a C program and a quiz in each one.'}</p><div class="meter"><i style="width:${C.total() / C.count}%"></i></div>
+      <ul class="links">${C.list.map((l, i) => ({ l, i })).filter(({ i }) => i >= Math.min(n - 1, C.count - 6) && i < Math.min(n - 1, C.count - 6) + 6).map(({ l, i }) => `<li><a href="#lesson-${i + 1}">${i + 1}. ${l.t}<span>${C.best(i + 1) ? C.best(i + 1) + ' points' : ''}</span></a></li>`).join('')}<li><a href="#lessons">See all ${C.count} lessons</a></li></ul></div></div></section>
+  ${C.about()}`;
+  C.tracer();
+};
+const route = keep => {
+  let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
+  if (h === 'main') return;
+  const ds = D.owns(h), ln = !ds && C.owns(h);
+  here = ds ? 'inside' : ln ? (/^lesson-/.test(h) ? 'lessons' : h) : 'home';
+  $('#css-ds').media = ds ? 'all' : 'not all'; $('#css-ln').media = ds ? 'not all' : 'all'; $('#nav').hidden = !ds;
+  document.title = ({ home: '', inside: 'Datasheet, ', lessons: 'Lessons, ', setup: 'Set up, ', scores: 'Scores, ' })[here] + 'nrf52labs';
+  menu();
+  if (ds) D.route(h); else { ln ? C.route(h) : home(); if (keep !== true) { scrollTo(0, 0); if (h) main.focus({ preventScroll: true }); } }
+};
+window.Site = { menu, redraw: () => { if (here === 'home') route(true); } };
+addEventListener('hashchange', route);
+route();
+}

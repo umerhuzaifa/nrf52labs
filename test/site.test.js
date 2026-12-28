@@ -1,0 +1,87 @@
+/* Opens every page, follows every internal link, and solves every lesson in a real browser. */
+const assert = require('assert');
+const { chromium } = require('playwright');
+const serve = require('./server');
+
+const SCREENS = [
+  { name: 'desktop', viewport: { width: 1280, height: 900 } },
+  { name: 'phone', viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true },
+  { name: 'tablet, dark', viewport: { width: 720, height: 900 }, colorScheme: 'dark' },
+];
+
+/* What a learner does to solve the challenge of each lesson. */
+const SOLVE = {
+  1: async p => { for (const b of [15, 21]) await p.click(`#val [data-b="${b}"]`); await p.click('#wr'); },
+  2: async p => { for (const x of ['r1', 'c0', 'c1', 'c2', 'c4']) await p.click(`[data-p=${x}]`); },
+  3: async p => { await p.selectOption('#ext', '0'); await p.selectOption('#pull', '3'); await p.selectOption('#buf', '0'); },
+  4: async p => { await p.selectOption('#pre', '4'); await p.fill('#cc', '250000'); await p.selectOption('#bit', '32'); },
+  5: async p => { await p.selectOption('#bp', '1'); await p.fill('#at', '4'); },
+  6: async p => { await p.click('#hrt'); await p.fill('#ms', '2'); },
+  7: async p => { await p.fill('#top', '1000'); await p.fill('#cmp', '250'); },
+  8: async p => { await p.selectOption('#gn', { label: '1/6' }); await p.selectOption('#rs', '12'); },
+  9: async p => {
+    const levels = [...(await p.getAttribute('#sim #g .sig', 'd')).matchAll(/V(\d+)/g)].map(m => m[1] === '40');
+    const code = levels.slice(2, 10).reduce((sum, high, bit) => sum + (high ? 1 << bit : 0), 0);
+    await p.fill('#ans', String.fromCharCode(code));
+  },
+  10: async p => { for (const x of ['START', '0x32', '0x0F', 'START', '0x33', 'data byte', 'STOP']) await p.click(`#pc [data-p="${x}"]`); },
+  11: async p => { await p.selectOption('#ev', 't'); await p.selectOption('#rt', 'p'); await p.selectOption('#ta', 'sa'); },
+  12: async p => { await p.selectOption('#iv', '1'); await p.fill('#aw', '2'); await p.selectOption('#md', 'n'); },
+  13: async p => { for (const k of ['t', 'r']) { await p.fill('#f' + k, '50'); await p.selectOption('#a' + k, '0x33'); await p.selectOption('#m' + k, '0'); } },
+};
+
+async function check(browser, url, { name, ...options }) {
+  const context = await browser.newContext(options), page = await context.newPage(), errors = [];
+  await context.route(/googleapis|gstatic/, r => r.abort());
+  page.on('pageerror', e => errors.push(e.message));
+  const open = async hash => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(25); };
+  const width = options.viewport.width;
+
+  await page.goto(url);
+  const pages = await page.evaluate(() => ['home', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
+    'lessons', 'setup', 'scores', ...BLOCKS.map(b => 'block-' + b.id), ...LESSONS.map((_, i) => 'lesson-' + (i + 1))]);
+  for (const hash of pages) {
+    await open(hash);
+    const seen = await page.evaluate(() => ({
+      title: document.querySelector('main h1')?.textContent,
+      width: document.documentElement.scrollWidth,
+      dead: [...document.querySelectorAll('a[href^="#"]')].map(a => a.getAttribute('href').slice(1))
+        .filter(h => !['main', 'home'].includes(h) && !Datasheet.owns(h) && !Course.owns(h)),
+    }));
+    assert(seen.title, `#${hash} has no heading`);
+    assert(seen.width <= width, `#${hash} is ${seen.width}px wide on a ${width}px screen`);
+    assert.deepStrictEqual(seen.dead, [], `#${hash} has dead links`);
+  }
+
+  await page.fill('#q', 'PIN_CNF');
+  await page.press('#q', 'Enter');
+  await page.waitForSelector('.dec');
+
+  const lessons = await page.evaluate(() => LESSONS.map(l => ({ title: l.t, answers: l.quiz.map(q => q[2]) })));
+  for (const [i, { title, answers }] of lessons.entries()) {
+    await open(`lesson-${i + 1}`);
+    assert.strictEqual(await page.textContent('h1'), title);
+    await SOLVE[i + 1](page);
+    await page.click('#chk');
+    assert.match(await page.textContent('#simfb'), /^Solved, 30 points/, `lesson ${i + 1}: challenge`);
+    for (const [k, answer] of answers.entries()) await page.click(`[data-k="${k}"] [data-j="${answer}"]`);
+    await page.check('#brd');
+    assert.strictEqual(await page.textContent('.big3 b'), '100', `lesson ${i + 1}: score`);
+  }
+
+  await open('scores');
+  await page.reload();
+  assert.strictEqual(await page.textContent('.menu b'), String(lessons.length * 100), 'scores survive a reload');
+  await page.click('#wipe');
+  await page.click('#yes');
+  assert.strictEqual(await page.textContent('.menu b'), '0', 'scores can be reset');
+  assert.deepStrictEqual(errors, []);
+  await context.close();
+  console.log(`ok  ${name}: ${pages.length} pages, ${lessons.length} lessons`);
+}
+
+(async () => {
+  const server = await serve(0), browser = await chromium.launch();
+  try { await Promise.all(SCREENS.map(s => check(browser, `http://127.0.0.1:${server.address().port}/`, s))); }
+  finally { await browser.close(); server.close(); }
+})().catch(e => { console.error(e); process.exit(1); });
