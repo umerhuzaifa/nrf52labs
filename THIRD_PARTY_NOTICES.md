@@ -8,7 +8,7 @@ The MIT licence in `LICENSE` covers this project's own code and text. These part
 
 ## micro:bit V2 wiring
 
-`docs/js/microbit.js` is based on the [micro:bit V2.2.1 schematic and bill of materials](https://github.com/microbit-foundation/microbit-v2-hardware) by the Micro:bit Educational Foundation, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The data was selected, rearranged and described in new words. That file is available under CC BY-SA 4.0.
+`docs/js/microbit.js`, and the board notes in `docs/js/pinout.js`, are based on the [micro:bit V2.2.1 schematic and bill of materials](https://github.com/microbit-foundation/microbit-v2-hardware) by the Micro:bit Educational Foundation, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The data was selected, rearranged and described in new words. That data is available under CC BY-SA 4.0.
 
 ## Chip facts
 

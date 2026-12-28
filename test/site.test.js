@@ -1,7 +1,8 @@
 /* Opens every page, follows every internal link, and solves every lesson in a real browser. */
-const assert = require('assert');
+const assert = require('assert'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const serve = require('./server');
+const DOCS = path.join(__dirname, '..', 'docs');
 
 const SCREENS = [
   { name: 'desktop', viewport: { width: 1280, height: 900 } },
@@ -33,12 +34,13 @@ const SOLVE = {
 async function check(browser, url, { name, ...options }) {
   const context = await browser.newContext(options), page = await context.newPage(), errors = [];
   await context.route(/googleapis|gstatic/, r => r.abort());
+  page.setDefaultTimeout(5000);
   page.on('pageerror', e => errors.push(e.message));
   const open = async hash => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(25); };
   const width = options.viewport.width;
 
   await page.goto(url);
-  const pages = await page.evaluate(() => ['home', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
+  const pages = await page.evaluate(() => ['home', 'pinout', 'pinout-p0-14', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
     'lessons', 'setup', 'scores', ...BLOCKS.map(b => 'block-' + b.id), ...LESSONS.map((_, i) => 'lesson-' + (i + 1))]);
   for (const hash of pages) {
     await open(hash);
@@ -46,12 +48,22 @@ async function check(browser, url, { name, ...options }) {
       title: document.querySelector('main h1')?.textContent,
       width: document.documentElement.scrollWidth,
       dead: [...document.querySelectorAll('a[href^="#"]')].map(a => a.getAttribute('href').slice(1))
-        .filter(h => !['main', 'home'].includes(h) && !Datasheet.owns(h) && !Course.owns(h)),
+        .filter(h => !['main', 'home'].includes(h) && !Pinout.owns(h) && !Datasheet.owns(h) && !Course.owns(h)),
     }));
     assert(seen.title, `#${hash} has no heading`);
     assert(seen.width <= width, `#${hash} is ${seen.width}px wide on a ${width}px screen`);
     assert.deepStrictEqual(seen.dead, [], `#${hash} has dead links`);
   }
+
+  await open('pinout');
+  for (const pin of await page.$$eval('#po-draw [data-po]', all => all.map(e => e.dataset.po))) {
+    await page.locator(`#po-draw [data-po="${pin}"]`).first().click();
+    assert.strictEqual(await page.textContent('#po-box h2'), pin);
+  }
+  await page.click('[data-kind=analog]');
+  assert.strictEqual(await page.locator('.po-tiles .on').count(), 8, 'eight analog pins');
+  await page.click('#po-sw');
+  assert.strictEqual(await page.locator('.po-table tbody tr').count(), 8, 'the table follows the filter');
 
   await page.fill('#q', 'PIN_CNF');
   await page.press('#q', 'Enter');
@@ -80,7 +92,19 @@ async function check(browser, url, { name, ...options }) {
   console.log(`ok  ${name}: ${pages.length} pages, ${lessons.length} lessons`);
 }
 
+/* The pins that js/pinout.js lists for a lesson must be the ones its program names. */
+function checkPins() {
+  global.window = {};
+  global.document = { querySelector: () => null };
+  for (const f of ['data', 'microbit', 'course', 'pinout']) (0, eval)(fs.readFileSync(path.join(DOCS, 'js', f + '.js'), 'utf8'));
+  for (const [n, pins] of Object.entries(window.Pinout.used)) {
+    const code = fs.readFileSync(path.join(DOCS, '..', 'firmware', 'src', `lesson${n.padStart(2, '0')}.c`), 'utf8');
+    for (const pin of pins) assert.match(code, new RegExp(`\\b${+pin.slice(3)}\\b`), `lesson ${n} does not use ${pin}`);
+  }
+}
+
 (async () => {
+  checkPins();
   const server = await serve(0), browser = await chromium.launch();
   try { await Promise.all(SCREENS.map(s => check(browser, `http://127.0.0.1:${server.address().port}/`, s))); }
   finally { await browser.close(); server.close(); }

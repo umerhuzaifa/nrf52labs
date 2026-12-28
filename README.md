@@ -8,6 +8,10 @@ Learn the nRF52833, the chip inside the micro:bit V2. This site joins an interac
 
 **Interactive datasheet.** A clickable diagram of the chip, pin maps for three packages, 39 hardware blocks, and a decoder for 840 registers. It also has a list of common traps, the memory map, a battery estimate and a micro:bit V2 page.
 
+**Pinout.** A labelled drawing of the micro:bit V2, a pin picker, a filter for special functions, and the pins to be careful with.
+
+![The labelled micro:bit V2 pinout](.github/images/pinout.png)
+
 **Lessons.** Each lesson has a diagram, a simulator with a challenge, a C program for the micro:bit V2, three questions and a score.
 
 | | Lesson | | Lesson |
@@ -34,7 +38,7 @@ Scores are kept in your browser.
 
 ### Put it online with GitHub Pages
 
-In the repository, go to **Settings > Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then the `main` branch and the `/docs` folder.
+In the repository, go to **Settings > Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then your default branch (`main` or `master`) and the `/docs` folder.
 
 ## Run the lessons on a micro:bit V2
 
@@ -54,7 +58,7 @@ The programs write straight to the registers and use no SDK. A micro:bit V1 has 
 
 ```
 docs/        the website
-  js/        datasheet.js, lessons.js and sims.js hold the pages and simulators
+  js/        datasheet.js, pinout.js, lessons.js and sims.js hold the pages and simulators
              data.js, microbit.js and course.js hold the content
              code.js and registers.js are generated
   css/       one style sheet per part, plus site.css for the frame

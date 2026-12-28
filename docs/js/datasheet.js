@@ -361,7 +361,7 @@ function boardSvg() {
 function microbit() {
   const back = [['speaker', 'Speaker'], ['motion', 'Motion sensor'], ['usb', 'USB serial'], ['radio', 'Antenna and crystal']];
   const spare = ALL_GPIO.filter(p => !MB_PINS[p]);
-  main.innerHTML = `<section class="band board"><h1>The nRF52833 on a micro:bit V2</h1><p>Only what matters on this board. Select an LED, a button or an edge pin to see which chip pins it uses and how to drive it. The <a href="#lessons">lessons</a> run on this board.</p>
+  main.innerHTML = `<section class="band board"><h1>The nRF52833 on a micro:bit V2</h1><p>Only what matters on this board. Select an LED, a button or an edge pin to see which chip pins it uses and how to drive it. The <a href="#lessons">lessons</a> run on this board, and the <a href="#pinout">pinout</a> shows all its pins at once.</p>
     <div class="pinview"><div><svg id="mb" viewBox="0 0 520 424" role="group" aria-label="micro:bit V2, front"></svg>
       <p style="margin:14px 0 8px">On the back, or inside:</p><div class="row">${back.map(([k, t]) => `<button type="button" class="pill" data-part="${k}">${t}</button>`).join('')}</div></div><div class="panel" id="mbbox" aria-live="polite"></div></div></section>
   <section class="band"><h2>Edge connector</h2><p>Nineteen signals reach the edge. Seven are free as they come, and two more once you turn off NFC. P19 and P20 are the accessory I²C bus.</p>
@@ -441,6 +441,7 @@ const INDEX = [
   ...LESSONS.map((l, i) => ({ t: l.t, s: `Lesson ${i + 1}. ${l.s}`, h: `#lesson-${i + 1}`, w: 2 })),
   ...ALL_GPIO.map(p => ({ t: p, s: 'Pin' + (GPIO_FN[p] ? ', ' + GPIO_FN[p].map(f => f[1]).join(', ') : '') + (MB_PINS[p] ? '. micro:bit V2: ' + MB_PINS[p] : ''), h: '#' + pinId(p), w: 0 })),
   ...BLOCKS.map(b => ({ t: b.name, s: `${b.chip}. ${b.sum}`, h: '#block-' + b.id, w: 1 })),
+  { t: 'Pinout', s: 'Labelled micro:bit V2, pin picker, functions and traps', h: '#pinout', w: 0 },
   { t: 'micro:bit V2', s: 'Board, LED matrix, edge connector, starter code', h: '#microbit', w: 0 },
   ...GOTCHAS.map(g => ({ t: g.t, s: 'Gotcha', h: '#gotcha-' + g.id, w: 2 })),
   ...BLOCKS.flatMap(b => b.regs.flatMap(k => REGS[k].map(r => ({ t: `${k}->${r.n}`, s: r.t, h: '#block-' + b.id, r: `${k}|${r.n}`, w: 3 }))))
