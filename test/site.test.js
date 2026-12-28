@@ -31,6 +31,36 @@ const SOLVE = {
   13: async p => { for (const k of ['t', 'r']) { await p.fill('#f' + k, '50'); await p.selectOption('#a' + k, '0x33'); await p.selectOption('#m' + k, '0'); } },
 };
 
+/* In these registers a written 1 acts on its bit and a written 0 changes nothing. */
+const WRITES = [
+  ['gpio', 'DIRSET', /Sets pin to output/, 'This write makes P0.05 an output. Every other pin stays as it is.'],
+  ['gpio', 'DIRCLR', /Sets pin to input/, 'This write makes P0.05 an input. Every other pin stays as it is.'],
+  ['gpio', 'OUTSET', /Sets the pin high/, 'This write makes P0.05 high. Every other pin stays as it is.'],
+  ['gpio', 'OUTCLR', /Sets the pin low/, 'This write makes P0.05 low. Every other pin stays as it is.'],
+  ['timer', 'INTENCLR', /Disable/, null],
+  ['ppi', 'CHENCLR', /Disable channel/, 'This write acts on CH5. Every other field stays as it is.'],
+  ['power', 'RESETREAS', /Clears this flag/, null],
+];
+
+async function checkSetAndClear(page, open) {
+  for (const [block, name, meaning, effect] of WRITES) {
+    await open('home');
+    await open('block-' + block);
+    await page.locator(`[data-r="${name}"]`).first().click();
+    const dec = page.locator('.dec').first(), meanings = dec.locator('[data-m]'), says = dec.locator('[data-effect]');
+    assert.match(await says.textContent(), /changes nothing/, `${name}: writing 0`);
+    for (const text of await meanings.allTextContents()) assert.match(text, /^No effect/, `${name}: a 0 bit`);
+    const bit = dec.locator('[data-b]:not([disabled])'), five = dec.locator('[data-b="5"]:not([disabled])');
+    await (effect ? five : bit.last()).click();
+    const after = await meanings.allTextContents();
+    assert.strictEqual(after.filter(t => meaning.test(t)).length, 1, `${name}: one bit acts`);
+    assert.strictEqual(after.filter(t => /^No effect/.test(t)).length, after.length - 1, `${name}: the other bits do not`);
+    if (effect) assert.strictEqual(await says.textContent(), effect);
+    await dec.locator('[data-w="0"]').click();
+    assert.doesNotMatch((await meanings.allTextContents()).join(' '), /No effect/, `${name}: reading`);
+  }
+}
+
 async function check(browser, url, { name, ...options }) {
   const context = await browser.newContext(options), page = await context.newPage(), errors = [];
   await context.route(/googleapis|gstatic/, r => r.abort());
@@ -68,6 +98,8 @@ async function check(browser, url, { name, ...options }) {
   await page.fill('#q', 'PIN_CNF');
   await page.press('#q', 'Enter');
   await page.waitForSelector('.dec');
+
+  await checkSetAndClear(page, open);
 
   const lessons = await page.evaluate(() => LESSONS.map(l => ({ title: l.t, answers: l.quiz.map(q => q[2]) })));
   for (const [i, { title, answers }] of lessons.entries()) {

@@ -7,6 +7,11 @@
 Keys are short because the file is large: n name, o offset, a access, r reset
 value, t text, d array dimensions as [count, stride], f fields as
 [name, lowest bit, width, text, [[value, name, text], ...]].
+
+w marks a register where only a written 1 acts and a written 0 changes nothing,
+such as DIRSET and DIRCLR. It holds [[name, text], ...] for the written 1: one
+entry for all fields, or one per field where they differ. The field values of
+these registers say what a bit means when it is read.
 """
 import json
 import re
@@ -16,6 +21,8 @@ from pathlib import Path
 
 TARGET = Path(__file__).resolve().parent.parent / "docs" / "js" / "registers.js"
 ACCESS = {"read-only": "R", "write-only": "W", "read-write": "RW", "read-writeonce": "RW1", "writeonce": "W1"}
+# Nordic's product specification says "write '1' to clear", but the file has no mark for it.
+ONE_TO_CLEAR = {"RESETREAS", "LATCH"}
 
 
 def number(text):
@@ -50,6 +57,30 @@ def read_field(field):
     return entry + [values] if values else entry
 
 
+def written_one(item):
+    """What writing a 1 does, when a written 0 has no effect. Otherwise an empty list."""
+    name = item.findtext("name")
+    found, fields = [], sorted(item.iter("field"), key=lambda f: bit_span(f)[0])
+    for field in fields:
+        groups = list(field.iter("enumeratedValues"))
+        write = [g for g in groups if g.findtext("usage") == "write"]
+        if name in ("POWERSET", "POWERCLR"):
+            write = groups
+        elif len(groups) < 2 or not write:
+            continue
+        values = [v for g in write for v in g.iter("enumeratedValue")]
+        if len(values) != 1 or number(values[0].findtext("value")) != 1 or bit_span(field)[1] != 1:
+            sys.exit(f"{name}: a write value this tool does not know")
+        text = clean(values[0].findtext("description"))
+        text = re.sub(r"^Write:\s*(a '1' )?|; a '0' has no effect$| on writing '1'$", "", text)
+        found.append([values[0].findtext("name"), text[0].upper() + text[1:]])
+    if found and len(found) != len(fields):
+        sys.exit(f"{name}: only some fields have a write value")
+    if not found and (item.findtext("modifiedWriteValues") == "oneToClear" or name in ONE_TO_CLEAR):
+        return [["Clear", "Clears this flag"]]
+    return found[:1] if all(f == found[0] for f in found) else found
+
+
 def read_registers(parent, default_reset, prefix="", base=0, dims=()):
     for item in parent:
         if item.tag not in ("register", "cluster"):
@@ -74,6 +105,9 @@ def read_registers(parent, default_reset, prefix="", base=0, dims=()):
         fields = sorted((read_field(f) for f in item.iter("field")), key=lambda f: f[1])
         if fields:
             entry["f"] = fields
+        written = written_one(item)
+        if written:
+            entry["w"] = written
         yield entry
 
 

@@ -13,7 +13,8 @@ window.LESSONS = [
 
 { t:'Light an LED', s:'Set pins as outputs and drive one LED of the micro:bit matrix.', blocks:['gpio'],
   goal:'Choose the row and column pins that light one LED.',
-  idea:['A pin starts as an input that is disconnected. To drive something, set its direction bit with DIRSET, then choose its level with OUTSET or OUTCLR.',
+  idea:['A pin starts as an input that is disconnected. To drive something, write a 1 to its bit in DIRSET, then choose its level with OUTSET or OUTCLR.',
+    'DIRSET and DIRCLR work like OUTSET and OUTCLR: only the ones act. A 1 in DIRSET makes that pin an output, and a 1 in DIRCLR makes it an input. A 0 in either register leaves the pin as it was.',
     'The micro:bit has 25 LEDs but uses only 10 pins. Each LED sits between a row pin and a column pin. Current flows when the row is high and the column is low, so one LED needs two pins at the right levels. The other pins must not complete a path.'],
   chain:[['Row pin','high, 3.3 V','chip','gpio'],['LED','lights','out'],['Resistor','limits current','out'],['Column pin','low, 0 V','chip','gpio']],
   sim:'led', task:'Light only the LED in row 2, column 4.',

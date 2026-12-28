@@ -224,30 +224,51 @@ function registers(inst, want) {
 
 let uid = 0;
 function decoder(host, x, r) {
-  const k = 'd' + ++uid, F = r.f || [], dims = r.d || []; let v = r.r >>> 0; const idx = dims.map(() => 0);
+  const k = 'd' + ++uid, F = r.f || [], dims = r.d || []; let v = r.w ? 0 : r.r >>> 0, writing = !!r.w; const idx = dims.map(() => 0);
   const max = f => f[2] === 32 ? 0xFFFFFFFF : 2 ** f[2] - 1, get = f => Math.floor(v / 2 ** f[1]) % 2 ** f[2];
   const set = (f, n) => { v = v - get(f) * 2 ** f[1] + n * 2 ** f[1]; };
+  /* In registers such as DIRSET and DIRCLR a written 1 acts and a written 0 does nothing. */
+  const one = i => r.w[i] || r.w[0];
+  const choices = i => writing ? [[0, 'No effect', 'No effect. This bit stays as it is.'], [1, one(i)[0], one(i)[1] + '.']] : F[i][4];
+  const options = i => choices(i).map(e => `<option value="${e[0]}">${e[1]} (${e[0] > 255 ? hex(e[0]) : e[0]})</option>`).join('');
+  const port = /^P[01]$/.test(x[0]) && { DIRSET: ['an output', 'outputs'], DIRCLR: ['an input', 'inputs'], OUTSET: ['high', 'high'], OUTCLR: ['low', 'low'] }[r.n];
+  const effect = () => {
+    const on = F.filter(get), kind = port ? 'pin' : 'field';
+    if (!on.length) return 'Every bit is 0, so this write changes nothing.';
+    const names = on.map(f => port ? `${x[0]}.${String(f[1]).padStart(2, '0')}` : f[0]);
+    const list = on.length > 6 ? `${on.length} ${kind}s` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    return (port ? `This write makes ${list} ${port[on.length > 1 ? 1 : 0]}.` : `This write acts on ${list}.`) + (on.length < F.length ? ` Every other ${kind} stays as it is.` : '');
+  };
   const el = document.createElement('div'); el.className = 'dec';
   const inFld = n => F.findIndex(f => n >= f[1] && n < f[1] + f[2]);
   let spans = ''; for (let n = 31; n >= 0;) { const i = inFld(n), w = i >= 0 ? F[i][2] : (() => { let c = 1; while (n - c >= 0 && inFld(n - c) < 0) c++; return c; })(); spans += `<span style="grid-column:span ${w}"${i >= 0 ? ` title="${F[i][0]}"` : ''}>${i >= 0 && (w > 1 || F[i][0].length < 4) ? F[i][0] : ''}</span>`; n -= w; }
   const nums = [...Array(32).keys()].reverse();
   el.innerHTML = `<div class="form" style="max-width:640px"><label for="${k}v">Value<input id="${k}v" class="mono" spellcheck="false" autocomplete="off"></label>${dims.map((d, i) => `<label for="${k}i${i}">${'nm'[i]}, 0 to ${d[0] - 1}<input id="${k}i${i}" type="number" min="0" max="${d[0] - 1}" value="0"></label>`).join('')}<div class="lab">Address<code id="${k}a" style="line-height:44px;color:var(--ink)"></code></div></div>
-    <p class="dim" style="font-size:15px">Starts at the reset value, ${hex(r.r)}.</p>
+    ${r.w ? `<p><b>Write 1 to act. A 0 leaves that bit alone.</b></p>${r.a === 'W' ? '' : `<div class="row" role="group" aria-label="What the value is"><button type="button" class="pill" data-w="1">A value I write</button><button type="button" class="pill" data-w="0">A value I read</button></div>`}<p data-effect aria-live="polite"></p>` : `<p class="dim" style="font-size:15px">Starts at the reset value, ${hex(r.r)}.</p>`}
     ${F.length ? `<div class="scroll"><div class="bits">${nums.map(n => `<small>${n}</small>`).join('')}${nums.map(n => `<button type="button" data-b="${n}" aria-label="Bit ${n}"${inFld(n) < 0 ? ' disabled' : ''}></button>`).join('')}${spans}</div></div>
-    <table class="fields"><thead><tr><th>Field</th><th>Bits</th><th>Setting</th><th>Meaning</th></tr></thead><tbody>${F.map((f, i) => `<tr><td>${f[0]}</td><td>${f[2] > 1 ? `${f[1] + f[2] - 1}:${f[1]}` : f[1]}</td><td>${f[4] ? `<select data-f="${i}" aria-label="${f[0]}">${f[4].map(e => `<option value="${e[0]}">${e[1]} (${e[0] > 255 ? hex(e[0]) : e[0]})</option>`).join('')}</select>` : `<input data-f="${i}" aria-label="${f[0]}" class="mono" autocomplete="off">`}</td><td>${esc(f[3])}<br><span class="dim" data-m="${i}"></span></td></tr>`).join('')}</tbody></table>` : '<p>This register has no named fields.</p>'}
-    ${r.a === 'R' ? '<p class="dim">Read-only. Paste a value you read from the chip to decode it.</p>' : copyBox(k + 'c')}`;
+    <table class="fields"><thead><tr><th>Field</th><th>Bits</th><th>Setting</th><th>Meaning</th></tr></thead><tbody>${F.map((f, i) => `<tr><td>${f[0]}</td><td>${f[2] > 1 ? `${f[1] + f[2] - 1}:${f[1]}` : f[1]}</td><td>${choices(i) ? `<select data-f="${i}" aria-label="${f[0]}">${options(i)}</select>` : `<input data-f="${i}" aria-label="${f[0]}" class="mono" autocomplete="off">`}</td><td>${esc(f[3])}<br><span class="dim" data-m="${i}"></span></td></tr>`).join('')}</tbody></table>` : '<p>This register has no named fields.</p>'}
+    ${r.a === 'R' ? '<p class="dim">Read-only. Paste a value you read from the chip to decode it.</p>' : `<div data-code>${copyBox(k + 'c')}</div>`}`;
   host.append(el);
   const sync = skip => {
     const V = $(`#${k}v`); if (V !== skip) V.value = hex(v);
     let off = r.o; dims.forEach((d, i) => off += idx[i] * d[1]); $(`#${k}a`).textContent = hex(x[1] + off);
     $$('[data-b]', el).forEach(b => { const on = Math.floor(v / 2 ** b.dataset.b) % 2; b.textContent = on; b.classList.toggle('one', !!on); b.setAttribute('aria-pressed', !!on); });
     $$('[data-f]', el).forEach(e => { const f = F[e.dataset.f], n = get(f); if (e === skip) return;
-      if (f[4]) { const has = f[4].some(o => o[0] === n); let u = $('[data-u]', e); if (!has) { if (!u) { u = document.createElement('option'); u.dataset.u = 1; e.append(u); } u.value = n; u.textContent = `Not defined (${n > 255 ? hex(n) : n})`; } else u?.remove(); e.value = n; }
+      if (e.matches('select')) { const has = (choices(+e.dataset.f) || []).some(o => o[0] === n); let u = $('[data-u]', e); if (!has) { if (!u) { u = document.createElement('option'); u.dataset.u = 1; e.append(u); } u.value = n; u.textContent = `Not defined (${n > 255 ? hex(n) : n})`; } else u?.remove(); e.value = n; }
       else e.value = f[2] > 8 ? hex(n, Math.ceil(f[2] / 4)) : n; });
-    $$('[data-m]', el).forEach(m => { const f = F[m.dataset.m]; m.textContent = f[4]?.find(o => o[0] === get(f))?.[2] || ''; });
+    $$('[data-m]', el).forEach(m => { const f = F[m.dataset.m]; m.textContent = choices(+m.dataset.m)?.find(o => o[0] === get(f))?.[2] || ''; });
+    if (r.w) {
+      $$('[data-w]', el).forEach(b => b.setAttribute('aria-pressed', writing === (b.dataset.w === '1')));
+      $('[data-effect]', el).textContent = writing ? effect() : 'Reading gives the present state. It does not show what a write did.';
+      $('[data-code]', el).hidden = !writing;
+    }
     const c = $(`#${k}c`); if (c) c.textContent = `NRF_${x[0]}->${r.n.replace(/\[([nm])\]/g, (_, q) => `[${idx['nm'.indexOf(q)]}]`)} = ${hex(v)};`;
   };
   const parse = s => { s = s.trim(); return /^(0x[0-9a-f]+|\d+)$/i.test(s) ? Number(s) : NaN; };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-w]'); if (!b) return; writing = b.dataset.w === '1';
+    $$('select[data-f]', el).forEach(s => { s.innerHTML = choices(+s.dataset.f) ? options(+s.dataset.f) : '<option value="0">0</option><option value="1">1</option>'; }); sync();
+  });
   el.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) { const w = 2 ** b.dataset.b; v += Math.floor(v / w) % 2 ? -w : w; sync(); } });
   el.addEventListener('input', e => {
     const t = e.target; let bad = false;
