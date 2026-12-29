@@ -61,6 +61,68 @@ async function checkSetAndClear(page, open) {
   }
 }
 
+/* Every chip shows its own pins, packages and registers, and the switch keeps the reader on the same page. */
+async function checkChips(page, open) {
+  const chips = await page.evaluate(() => CHIPS.map(c => ({ name: c.name, prefix: c.prefix, pins: 32 + c.p1, packages: Object.keys(c.PACKAGES).map(k => [k, c.PACKAGES[k].pads.length]) })));
+  for (const c of chips) {
+    await open(c.prefix + 'inside');
+    assert.strictEqual(await page.textContent('h1'), 'Inside the ' + c.name);
+    assert.strictEqual(await page.textContent('.chips [aria-current]'), c.name);
+    await open(c.prefix + 'pins');
+    assert.strictEqual(await page.locator('#gpios button').count(), c.pins, `${c.name}: GPIOs`);
+    for (const [key, pads] of c.packages) {
+      await page.click(`[data-pkg="${key}"]`);
+      assert.strictEqual(await page.locator('#pkg .pad').count(), pads, `${c.name} ${key}: pads`);
+    }
+    for (const pin of await page.$$eval('#gpios button', all => all.map(b => b.dataset.pin))) {
+      await page.click(`#gpios [data-pin="${pin}"]`);
+      assert.strictEqual(await page.textContent('#pinbox h2'), pin);
+    }
+    await open(c.prefix + 'memory');
+    assert.strictEqual(await page.$$eval('#clk g rect', all => Math.min(...all.map(r => r.getBBox().height))), 58, 'clock tree boxes');
+    await page.fill('#addr', '0x50000504');
+    assert.match(await page.textContent('#found'), /P0->OUT/, `${c.name}: address lookup`);
+    await page.fill('#q', `${c.name} TIMER0->TASKS_START`);
+    await page.press('#q', 'Enter');
+    await page.waitForSelector('.dec');
+    assert.strictEqual(await page.textContent('.chips [aria-current]'), c.name, 'search finds the named chip');
+  }
+  for (const [from, to] of [['block-uarte', '832-block-uarte'], ['block-usbd', '832-blocks'], ['microbit', '832-inside']]) {
+    await open(from);
+    await page.click('.chips a:text-is("nRF52832")');
+    await page.waitForFunction(h => location.hash === '#' + h, to);
+  }
+}
+
+/* The data of each chip must agree with itself and with Nordic's register file. */
+function checkData() {
+  global.window = {};
+  for (const f of ['data', 'registers', 'registers832', 'registers840', 'chips', 'chip832', 'chip840']) (0, eval)(fs.readFileSync(path.join(DOCS, 'js', f + '.js'), 'utf8'));
+  for (const c of window.CHIPS) {
+    const name = (port, n) => `P${port}.${String(n).padStart(2, '0')}`;
+    const gpio = [...[...Array(32).keys()].map(n => name(0, n)), ...[...Array(c.p1).keys()].map(n => name(1, n))];
+    for (const b of c.BLOCKS) {
+      for (const k of b.regs) assert(c.REGS[k], `${c.name}: no registers for ${k}`);
+      const count = b.chip.match(/^([A-Z0-9]+) ×(\d)$/);
+      if (count) assert.strictEqual(c.INST.filter(i => i[0].slice(0, -1) === count[1]).length, +count[2], `${c.name}: ${b.chip}`);
+    }
+    for (const g of c.GOTCHAS) {
+      assert(c.BLOCKS.some(b => b.id === g.block), `${c.name}: gotcha ${g.id} has no block`);
+      for (const p of g.pins || []) assert(gpio.includes(p), `${c.name}: no pin ${p}`);
+    }
+    for (const id of c.bite) assert(c.GOTCHAS.some(g => g.id === id), `${c.name}: no gotcha ${id}`);
+    const all = new Set();
+    for (const [key, p] of Object.entries(c.PACKAGES)) {
+      const signals = p.pads.map(x => x[1]), pins = signals.filter(s => gpio.includes(s));
+      assert.strictEqual(new Set(p.pads.map(x => x[0])).size, p.pads.length, `${c.name} ${key}: a pad is listed twice`);
+      assert.strictEqual(new Set(pins).size, pins.length, `${c.name} ${key}: a GPIO is listed twice`);
+      for (const s of signals) { all.add(s); assert(gpio.includes(s) || c.SPECIAL[s], `${c.name} ${key}: unknown signal ${s}`); }
+      for (const s of p.lf) assert(pins.includes(s), `${c.name} ${key}: slow pin ${s} is not on the package`);
+    }
+    for (const s of [...gpio, ...Object.keys(c.SPECIAL)]) assert(all.has(s), `${c.name}: ${s} is on no package`);
+  }
+}
+
 async function check(browser, url, { name, ...options }) {
   const context = await browser.newContext(options), page = await context.newPage(), errors = [];
   await context.route(/googleapis|gstatic/, r => r.abort());
@@ -71,7 +133,8 @@ async function check(browser, url, { name, ...options }) {
 
   await page.goto(url);
   const pages = await page.evaluate(() => ['home', 'pinout', 'pinout-p0-14', 'pinout-dk', 'dk-p0-21', 'pinout-dk840', 'dk840-p1-15', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
-    'lessons', 'setup', 'scores', ...BLOCKS.map(b => 'block-' + b.id), ...LESSONS.map((_, i) => 'lesson-' + (i + 1))]);
+    'lessons', 'setup', 'scores', ...CHIPS.flatMap(c => c.BLOCKS.map(b => `${c.prefix}block-${b.id}`)),
+    ...CHIPS.slice(1).flatMap(c => ['inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings'].map(h => c.prefix + h)), ...LESSONS.map((_, i) => 'lesson-' + (i + 1))]);
   for (const hash of pages) {
     await open(hash);
     const seen = await page.evaluate(() => ({
@@ -116,6 +179,8 @@ async function check(browser, url, { name, ...options }) {
   await page.press('#q', 'Enter');
   await page.waitForSelector('.dec');
 
+  await checkChips(page, open);
+
   await checkSetAndClear(page, open);
 
   const lessons = await page.evaluate(() => LESSONS.map(l => ({ title: l.t, answers: l.quiz.map(q => q[2]) })));
@@ -153,6 +218,7 @@ function checkPins() {
 }
 
 (async () => {
+  checkData();
   checkPins();
   const server = await serve(0), browser = await chromium.launch();
   try { await Promise.all(SCREENS.map(s => check(browser, `http://127.0.0.1:${server.address().port}/`, s))); }

@@ -1,12 +1,20 @@
 # nrf52labs
 
-Learn the nRF52833, the chip inside the micro:bit V2. This site joins an interactive datasheet with 13 hands-on lessons.
+Learn the nRF52833, the chip inside the micro:bit V2. This site joins an interactive datasheet with 13 hands-on lessons. It also has datasheets for the nRF52832 and the nRF52840.
 
 ![The nrf52labs front page](.github/images/home.png)
 
 ## What is inside
 
-**Interactive datasheet.** A clickable diagram of the chip, pin maps for three packages, 39 hardware blocks, and a decoder for 840 registers. It also has a list of common traps, the memory map, a battery estimate and a micro:bit V2 page.
+**Interactive datasheets.** One for each of three chips, with a switch between them. Each has a clickable diagram of the chip, pin maps for every package, a page for each hardware block with its known errata, a register decoder, a list of common traps, the memory map, a battery estimate and the ratings. The nRF52833 also has a micro:bit V2 page.
+
+| | nRF52832 | nRF52833 | nRF52840 |
+|---|---|---|---|
+| Flash and RAM | 512 kB, 64 kB | 512 kB, 128 kB | 1 MB, 256 kB |
+| GPIO pins | 32 | 42 | 48 |
+| Packages | 2 | 3 | 3 |
+| Hardware blocks | 38 | 39 | 41 |
+| Registers | 711 | 840 | 875 |
 
 **Pinout.** A labelled drawing of the micro:bit V2, a pin picker, a filter for special functions, and the pins to be careful with. Two more pages do the same for Nordic's nRF52 DK (nRF52832) and nRF52840 DK, and add starter code for those boards.
 
@@ -60,10 +68,11 @@ The programs write straight to the registers and use no SDK. A micro:bit V1 has 
 docs/        the website
   js/        datasheet.js, pinout.js, dk.js, lessons.js and sims.js hold the pages and simulators
              data.js, microbit.js and course.js hold the content
-             code.js and registers.js are generated
+             chips.js, chip832.js and chip840.js hold what differs on each chip
+             code.js and the registers*.js files are generated
   css/       one style sheet per part, plus site.css for the frame
 firmware/    the 13 lesson programs and their Makefile
-tools/       scripts that generate code.js and registers.js
+tools/       scripts that generate code.js and the register files
 test/        browser test and local server
 ```
 
@@ -71,7 +80,8 @@ test/        browser test and local server
 
 - **Lesson text and questions:** edit `docs/js/course.js`.
 - **Lesson programs:** edit `firmware/src/`, then run `python3 tools/build_code.py` so that the site shows the new code.
-- **Registers:** `tools/build_registers.py` explains how to rebuild them from Nordic's SVD file.
+- **Registers:** `tools/build_registers.py` explains how to rebuild them from Nordic's SVD files.
+- **Datasheet facts:** `docs/js/data.js` holds the nRF52833. The other two chips start from it, and `chip832.js` and `chip840.js` replace what differs.
 
 Run the test before you commit. It opens every page and solves every lesson at three screen sizes.
 

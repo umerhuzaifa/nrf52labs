@@ -91,7 +91,7 @@ const mark = () => $$('[data-po]', main).forEach(e => { const on = e.dataset.po 
 
 function route(h) {
   const p = ALL.find(x => slug(x) === h); if (p) sel = p;
-  main.innerHTML = `<section class="band board po-top">${window.Pinout.boards(ID)}<h1>${CHIP} pinout on the ${BOARD}</h1><p>The ${BOARD} is Nordic’s development board for the ${CHIP}, also known as ${B.PCA}. The chip has ${ALL.length} GPIO pins. ${ALL.filter(x => status(x) === 'free').length} of them are free. Select a pin to see what it does.</p>
+  main.innerHTML = `<section class="band board po-top">${window.Pinout.boards(ID)}<h1>${CHIP} pinout on the ${BOARD}</h1><p>The ${BOARD} is Nordic’s development board for the ${CHIP}, also known as ${B.PCA}. The chip has ${ALL.length} GPIO pins. ${ALL.filter(x => status(x) === 'free').length} of them are free. Select a pin to see what it does, or open the <a href="#${CHIP.slice(5)}-inside">${CHIP} datasheet</a>.</p>
     <div class="po-draw" id="dk-draw" tabindex="0" role="group" aria-label="Pinout diagram, scrolls sideways on small screens">${board()}</div>
     <ul class="po-key-list">${['free', 'care', 'taken'].map(k => `<li><i class="${k}"></i>${STATUS[k]}</li>`).join('')}</ul><p>This is a wiring map, not a scale drawing. The shield headers are in Arduino order with the USB socket on the left. The parts between them are placed for reading.${B.NOTE}</p></section>
   <section class="band"><h2>Pick a pin</h2><div class="pinview"><div class="po-grid" id="dk-grid">${ALL.map(x => `<button type="button" data-po="${x}">${x}</button>`).join('')}</div><div class="panel po-panel" id="dk-box" aria-live="polite"></div></div></section>
@@ -101,7 +101,7 @@ function route(h) {
     <div class="row po-bar"><span id="dk-count" aria-live="polite"></span><button type="button" class="pill" id="dk-sw">Show as table</button></div><div id="dk-map"></div></section>
   <section class="band"><h2>Starter code</h2><div class="row" role="group" aria-label="Choose an example">${CODE.map(c => `<button type="button" class="pill" data-code="${c[0]}">${c[1]}</button>`).join('')}</div><p id="dk-say"></p><div class="code"><pre id="dk-code"></pre><button type="button" data-copy="dk-code">Copy</button></div></section>
   <section class="band soft"><h2>Pins that bite</h2><ul class="list dk-traps">${TRAPS.map(([t, l, b, u, n]) => `<li><h3>${t}</h3><p>${b}</p><p>${l.map(pinBtn).join(' ')}</p><p><a href="${u}">${n}</a></p></li>`).join('')}</ul></section>
-  <section class="band"><h2>How this chip differs from the nRF52833</h2><p>The rest of this site describes the nRF52833. Most blocks and registers work the same way on both chips, but check these points. The lesson programs are written for the micro:bit’s pins.</p>
+  <section class="band"><h2>How this chip differs from the nRF52833</h2><p>This chip has its own <a href="#${CHIP.slice(5)}-inside">interactive datasheet</a>. The lessons describe the nRF52833. Most blocks and registers work the same way on both chips, but check these points. The lesson programs are written for the micro:bit’s pins.</p>
     <div class="scroll" tabindex="0" role="group" aria-label="Chip comparison"><table class="dk-cmp"><thead><tr><th></th><th>${CHIP}</th><th>nRF52833</th></tr></thead><tbody>${COMPARE.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td>${b}</td><td>${c}</td></tr>`).join('')}</tbody></table></div>
     <p class="dim">${B.FOOT} Wiring comes from Nordic’s <a href="${GUIDE}connector_if.html">${BOARD} guide</a> and <a href="${B.ZEPHYR}">Zephyr’s board files</a>. Pin functions come from the <a href="${SPEC}pin.html">${CHIP} specification</a>.</p></section>`;
   const pick = e => {
@@ -287,5 +287,5 @@ const DK840 = (() => {
 })();
 
 const KITS = [DK832, DK840], kit = h => KITS.find(k => k.owns(h));
-window.DK = { owns: h => !!kit(h), route: h => kit(h).route(h), kits: KITS, search: KITS.map(k => k.search) };
+window.DK = { owns: h => !!kit(h), route: h => kit(h).route(h), kits: KITS, kitOf: h => kit(h)?.id, pin: (id, p) => '#' + KITS.find(k => k.id === id).slug(p), search: KITS.map(k => k.search) };
 }

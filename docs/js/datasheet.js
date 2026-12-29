@@ -1,25 +1,35 @@
+/* The interactive datasheet. sheet(C) builds the pages of one chip from its entry in chips.js.
+   The nRF52833 keeps plain page names such as #block-gpio. The others start with their number, as in #840-block-gpio. */
 {
-const { PS, ERR, FAMILIES, BLOCKS, SPECIAL, GPIO_FN, PACKAGES, GOTCHAS, REGIONS, CURRENTS, RATINGS, NRF_INSTANCES: INST, NRF_REGS: REGS, MB_SRC, MB_PINS, MB_ROWS, MB_COLS, MB_EDGE, MB_PARTS, MB_BLOCKS, MB_NOTES, MB_CURRENTS } = window;
+const { FAMILIES, CHIPS, MB_SRC, MB_PINS, MB_ROWS, MB_COLS, MB_EDGE, MB_PARTS, MB_BLOCKS, MB_NOTES, MB_CURRENTS } = window;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const hex = (v, n = 8) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(n, '0');
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem('nrf52833.' + k)) ?? d; } catch { return d; } };
-const save = (k, v) => { try { localStorage.setItem('nrf52833.' + k, JSON.stringify(v)); } catch {} };
-const block = id => BLOCKS.find(b => b.id === id);
-const main = $('#main');
-
-const CHAPTERS = [['inside', 'Inside the chip'], ['pins', 'Pins'], ['blocks', 'Hardware blocks'], ['gotchas', 'Gotchas'], ['memory', 'Memory, clocks, power'], ['ratings', 'Ratings'], ['microbit', 'micro:bit V2']];
-const ALL_GPIO = [...Array(32).keys()].map(n => 'P0.' + String(n).padStart(2, '0')).concat([...Array(10).keys()].map(n => 'P1.0' + n));
+const main = $('#main'), SHEETS = [];
+const LESSONS = window.LESSONS, learn = id => LESSONS.map((l, i) => l.blocks.includes(id) ? `<a href="#lesson-${i + 1}">Lesson ${i + 1}, ${l.t}</a>` : '').filter(Boolean).join('<br>');
+const copyBox = id => `<div class="code"><pre id="${id}"></pre><button type="button" data-copy="${id}">Copy</button></div>`;
 const pinId = p => 'pin-' + p.toLowerCase().replace('.', '-');
+const amp = u => u >= 1000 ? `${+(u / 1000).toFixed(1)} mA` : `${+u.toFixed(1)} µA`;
+const isGpio = s => /^P\d/.test(s);
+let wantReg = null, uid = 0;
+
+function sheet(C) {
+const { PS, ERR, BLOCKS, SPECIAL, GPIO_FN, PACKAGES, GOTCHAS, REGIONS, CURRENTS, RATINGS, INST, REGS, CLK } = C;
+const TO = '#' + C.prefix, isMb = C.id === 'nrf52833';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(`${C.id}.${k}`)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(`${C.id}.${k}`, JSON.stringify(v)); } catch {} };
+const block = id => BLOCKS.find(b => b.id === id);
+
+const CHAPTERS = [['inside', 'Inside the chip'], ['pins', 'Pins'], ['blocks', 'Hardware blocks'], ['gotchas', 'Gotchas'], ['memory', 'Memory, clocks, power'], ['ratings', 'Ratings'], ...(isMb ? [['microbit', 'micro:bit V2']] : [])];
+const ALL_GPIO = [...Array(32).keys()].map(n => 'P0.' + String(n).padStart(2, '0')).concat([...Array(C.p1).keys()].map(n => 'P1.' + String(n).padStart(2, '0')));
 let studied = new Set(load('studied', []));
-let pkg = load('pkg', 'aqfn'); if (!PACKAGES[pkg]) pkg = 'aqfn';
+let pkg = load('pkg', ''); if (!PACKAGES[pkg]) pkg = Object.keys(PACKAGES)[0];
 let pinFilter = 'all', selPin = null, fam = 'all', state = 'all', blockQ = '';
 
 const src = (page, text = 'Product specification') => `<a href="${PS + page}">${text}</a>`;
-const copyBox = id => `<div class="code"><pre id="${id}"></pre><button type="button" data-copy="${id}">Copy</button></div>`;
 
 function nav(ch) {
-  $('#nav').innerHTML = CHAPTERS.map(([id, t]) => `<a href="#${id}"${id === ch ? ' aria-current="page"' : ''}>${t}${id === 'blocks' ? ` <small>${studied.size}/${BLOCKS.length}</small>` : ''}</a>`).join('');
+  $('#nav').innerHTML = CHAPTERS.map(([id, t]) => `<a href="${TO}${id}"${id === ch ? ' aria-current="page"' : ''}>${t}${id === 'blocks' ? ` <small>${studied.size}/${BLOCKS.length}</small>` : ''}</a>`).join('');
   const n = $('#nav'), on = $('[aria-current]', n); if (on) n.scrollLeft = on.offsetLeft - n.offsetLeft - 16;
 }
 
@@ -31,31 +41,30 @@ function inside() {
   const wide = { system: 1, connectivity: 1 };
   main.innerHTML = `
   <section class="band board"><div class="hero"><div>
-    <h1>Inside the nRF52833</h1>
-    <p>A 64 MHz Arm Cortex-M4 with Bluetooth LE, Thread, Zigbee, NFC and USB on one chip. Pick any block to see what it does and open its registers.</p>
-    <dl class="stats">${[['64 MHz', 'Cortex-M4 with FPU'], ['512 kB', 'flash'], ['128 kB', 'RAM'], ['42', 'GPIO pins'], ['8', 'analog inputs'], ['+8 dBm', 'top radio output'], ['2 Mbps', 'Bluetooth LE'], ['1.7–5.5 V', 'supply range'], ['0.6 µA', 'System OFF']].map(([a, b]) => `<div><dt>${b}</dt><dd>${a}</dd></div>`).join('')}</dl>
+    <h1>Inside the ${C.name}</h1>
+    <p>${C.lede} Pick any block to see what it does and open its registers.</p>
+    <dl class="stats">${C.stats.map(([a, b]) => `<div><dt>${b}</dt><dd>${a}</dd></div>`).join('')}</dl>
   </div><div>
-    <div class="chip"><div class="die">${['system', 'connectivity', 'timing', 'memory', 'analog', 'security', 'radio'].map(f => `<section class="${wide[f] || f === 'radio' ? 'w6' : ''}"><h3>${FAMILIES[f]}</h3><div>${BLOCKS.filter(b => b.fam === f).map(b => `<a href="#block-${b.id}" data-say="${b.id}" class="${studied.has(b.id) ? 'ok' : ''}">${b.chip}</a>`).join('')}</div></section>`).join('')}</div></div>
+    <div class="chip"><div class="die">${['system', 'connectivity', 'timing', 'memory', 'analog', 'security', 'radio'].map(f => `<section class="${wide[f] || f === 'radio' ? 'w6' : ''}"><h3>${FAMILIES[f]}</h3><div>${BLOCKS.filter(b => b.fam === f).map(b => `<a href="${TO}block-${b.id}" data-say="${b.id}" class="${studied.has(b.id) ? 'ok' : ''}">${b.chip}</a>`).join('')}</div></section>`).join('')}</div></div>
     <p id="say" aria-live="polite">Point at a block for a one-line summary, or select it to open its page.</p>
   </div></div></section>
   <section class="band"><div class="two"><div>
     <h2>Your progress through the chip</h2>
     <p style="margin:12px 0">${n ? `You have studied ${n} of ${BLOCKS.length} blocks.` : `Mark a block as studied on its page and it is counted here.`}</p>
     <div class="meter"><i style="width:${n / BLOCKS.length * 100}%"></i></div>
-    ${todo.length ? `<h3 style="margin-top:26px">Good blocks to read next</h3><ul class="list" style="margin-top:10px">${todo.map(b => `<li><a href="#block-${b.id}">${b.name}</a><br>${b.sum}</li>`).join('')}</ul>` : ''}
+    ${todo.length ? `<h3 style="margin-top:26px">Good blocks to read next</h3><ul class="list" style="margin-top:10px">${todo.map(b => `<li><a href="${TO}block-${b.id}">${b.name}</a><br>${b.sum}</li>`).join('')}</ul>` : ''}
   </div><div>
     <h2>Five things that bite</h2>
-    <ul class="list" style="margin-top:12px">${['regout0', 'nfc-pins', 'low-frequency', 'dma-flash', 'approtect'].map(id => GOTCHAS.find(g => g.id === id)).map(g => `<li><a href="#gotcha-${g.id}">${g.t}</a></li>`).join('')}</ul>
-    <p style="margin-top:12px"><a href="#gotchas">See all ${GOTCHAS.length} gotchas</a></p>
+    <ul class="list" style="margin-top:12px">${C.bite.map(id => GOTCHAS.find(g => g.id === id)).map(g => `<li><a href="${TO}gotcha-${g.id}">${g.t}</a></li>`).join('')}</ul>
+    <p style="margin-top:12px"><a href="${TO}gotchas">See all ${GOTCHAS.length} gotchas</a></p>
   </div></div></section>
-  <section class="band soft"><h2>Browse by family</h2><div class="fams">${Object.entries(FAMILIES).map(([k, t]) => { const l = BLOCKS.filter(b => b.fam === k); return `<a style="background:var(--bg)" href="#blocks-${k}">${t}<small>${l.length} block${l.length > 1 ? 's' : ''}</small></a>`; }).join('')}</div></section>`;
+  <section class="band soft"><h2>Browse by family</h2><div class="fams">${Object.entries(FAMILIES).map(([k, t]) => { const l = BLOCKS.filter(b => b.fam === k); return `<a style="background:var(--bg)" href="${TO}blocks-${k}">${t}<small>${l.length} block${l.length > 1 ? 's' : ''}</small></a>`; }).join('')}</div></section>`;
   const say = e => { const a = e.target.closest?.('[data-say]'); if (a) { const b = block(a.dataset.say); $('#say').innerHTML = `<b>${b.name}, ${b.fig}.</b> ${b.sum}`; } };
   $('.die').addEventListener('pointerover', say); $('.die').addEventListener('focusin', say);
 }
 
 /* ---------- Pins ---------- */
-const FILTERS = [['all', 'All'], ['gpio', 'GPIO'], ['analog', 'Analog'], ['clock', 'Crystal'], ['nfc', 'NFC'], ['usb', 'USB'], ['debug', 'Debug and trace'], ['reset', 'Reset'], ['rf', 'Antenna'], ['power', 'Power'], ['sck', '8 Mbps SCK'], ['lf', 'Slow only']];
-const isGpio = s => /^P\d/.test(s);
+const FILTERS = [['all', 'All'], ['gpio', 'GPIO'], ['analog', 'Analog'], ['clock', 'Crystal'], ['nfc', 'NFC'], ['usb', 'USB'], ['debug', 'Debug and trace'], ['reset', 'Reset'], ['rf', 'Antenna'], ['power', 'Power'], ['sck', '8 Mbps SCK'], ['lf', 'Slow only']].filter(([k]) => k !== 'usb' && k !== 'sck' || (k === 'usb' ? 'D+' in SPECIAL : Object.values(PACKAGES).some(p => p.sck.length)));
 const tags = (s, p) => isGpio(s) ? ['gpio', ...(GPIO_FN[s] || []).map(f => f[0]), ...(p.lf.includes(s) ? ['lf'] : []), ...(p.sck.includes(s) ? ['sck'] : [])] : SPECIAL[s][0].split(' ');
 const ROWS = 'A B C D E F G H J K L M N P R T U V W Y AA AB AC AD'.split(' ');
 
@@ -66,14 +75,15 @@ function drawPackage() {
     return `<g class="pad${isGpio(s) ? '' : ' sup'}${off ? ' off' : ''}${s === selPin ? ' sel' : ''}" data-pin="${s}" tabindex="${off ? -1 : 0}" role="button" aria-label="${s}, pad ${pad === 'EP' ? 'under the chip' : pad}"><title>${s === 'NC' ? 'No connection' : s} · ${pad === 'EP' ? 'die pad' : pad}</title>${shape}${label}</g>`;
   };
   const text = (x, y, s, rot, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ''}>${s}</text>`;
-  if (pkg === 'wlcsp') {
+  if (p.grid) {
+    const [cols, letters] = p.grid, step = Math.min(66, 600 / Math.max(cols, letters.length)), rad = step * .44;
     out = `<rect x="40" y="40" width="620" height="620" rx="10" fill="#17191c"/>`;
     for (const [pad, s] of p.pads) {
-      const x = 350 + (+pad.slice(1) - 5) * 66, y = 350 + ('ABCDEFGHJ'.indexOf(pad[0]) - 4) * 66;
-      out += g(pad, s, `<circle cx="${x}" cy="${y}" r="29"/>`, `<text class="ball" x="${x}" y="${y + 5}"${s.length > 5 ? ' textLength="52" lengthAdjust="spacingAndGlyphs"' : ''}>${s}</text>`);
+      const x = 350 + (+pad.slice(1) - (cols + 1) / 2) * step, y = 350 + (letters.indexOf(pad[0]) - (letters.length - 1) / 2) * step;
+      out += g(pad, s, `<circle cx="${x}" cy="${y}" r="${rad}"/>`, `<text class="ball" x="${x}" y="${y + 5}"${s.length > 5 ? ` textLength="${step - 14}" lengthAdjust="spacingAndGlyphs"` : ''}>${s}</text>`);
     }
   } else {
-    const a = pkg === 'aqfn', L = 90, W = 520, R = L + W;
+    const a = pkg === 'aqfn', side4 = (p.pads.length - 1) / 4, L = 90, W = 520, R = L + W;
     out = `<rect x="${L}" y="${L}" width="${W}" height="${W}" rx="10" fill="#17191c"/>`;
     for (const [pad, s] of p.pads) {
       if (pad === 'EP') { out += g(pad, s, `<rect x="${C - 130}" y="${C - 130}" width="260" height="260" rx="6"/>`, `<text class="ball" x="${C}" y="${C + 5}">VSS, pad under the chip</text>`); continue; }
@@ -84,13 +94,13 @@ function drawPackage() {
         inner = { t: ri === 1, b: ri === 22, l: ci === 1, r: ci === 22 }[side] ? 1 : 0;
         u = L + 12 + (side === 't' || side === 'b' ? ci : ri) * (W - 24) / 23;
       } else {
-        const n = +pad - 1; side = 'lbrt'[Math.floor(n / 10)]; const k = n % 10;
-        u = L + 62 + (side === 'l' || side === 'b' ? k : 9 - k) * (W - 124) / 9;
+        const n = +pad - 1; side = 'lbrt'[Math.floor(n / side4)]; const k = n % side4;
+        u = L + 62 + (side === 'l' || side === 'b' ? k : side4 - 1 - k) * (W - 124) / (side4 - 1);
       }
-      const d = a ? 8 + inner * 26 : 6, l = a ? 18 : 34, w = a ? 17 : 24, gap = 10;
+      const d = a ? 8 + inner * 26 : 6, l = a ? 18 : 34, w = a ? 17 : side4 > 10 ? 22 : 24, gap = 10;
       const [x, y, sw, sh] = side === 'l' ? [L + d, u - w / 2, l, w] : side === 'r' ? [R - d - l, u - w / 2, l, w] : side === 't' ? [u - w / 2, L + d, w, l] : [u - w / 2, R - d - l, w, l];
       const lab = side === 'l' ? text(L - gap, u, s, 0, 'end') : side === 'r' ? text(R + gap, u, s, 0, 'start') : side === 't' ? text(u, L - gap, s, -90, 'start') : text(u, R + gap, s, -90, 'end');
-      const h = a ? 21.6 : 44;
+      const h = a ? 21.6 : 396 / (side4 - 1);
       const hit = side === 'l' ? [L - 60, u - h / 2, 118, h] : side === 'r' ? [R - 58, u - h / 2, 118, h] : side === 't' ? [u - h / 2, L - 60, h, 118] : [u - h / 2, R - 58, h, 118];
       out += g(pad, s, `<rect class="hit" x="${hit[0]}" y="${hit[1]}" width="${hit[2]}" height="${hit[3]}"/><rect x="${x}" y="${y}" width="${sw}" height="${sh}" rx="3"/>`, lab);
     }
@@ -98,6 +108,10 @@ function drawPackage() {
   $('#pkg').innerHTML = out;
 }
 
+function onBoard(s) {
+  if (isMb) return `<p>On the <a href="#microbit">micro:bit V2</a>: ${MB_PINS[s] ? MB_PINS[s].replace(/^(?!LED)./, c => c.toLowerCase()) : 'not connected'}.</p>`;
+  return `<p><a href="${window.DK.pin(C.kit[0], s)}">See ${s} on the ${C.kit[1]}</a></p>`;
+}
 function pinPanel() {
   const s = selPin, box = $('#pinbox');
   const where = Object.values(PACKAGES).map(p => { const l = p.pads.filter(x => x[1] === s).map(x => x[0] === 'EP' ? 'die pad' : x[0]); return `<tr><td>${p.name}</td><td>${l.length ? l.join(', ') : 'not available'}</td></tr>`; }).join('');
@@ -108,12 +122,12 @@ function pinPanel() {
     h += `<p>${fn.length ? 'General-purpose I/O, and ' + fn.map(f => `<b>${f[1]}</b>`).join(', ') + '.' : 'General-purpose I/O with no fixed function.'} Digital peripherals such as UART, SPI, I²C and PWM can be routed here.</p>`;
     if (P.sck.includes(s)) h += `<p>Recommended for SCK when SPIM0, 1 or 2 runs at 8 Mbps.</p>`;
     if (P.lf.includes(s)) h += `<p class="warn"><b>Slow signals only.</b> On the ${P.name}, Nordic recommends standard drive and signals up to about 10 kHz here.</p>`;
-    GOTCHAS.filter(g => g.kind === 'pin' && !['low-frequency', 'fast-spi'].includes(g.id) && g.pins.includes(s)).forEach(g => h += `<p class="warn"><b>Watch out.</b> <a href="#gotcha-${g.id}">${g.t}</a></p>`);
+    GOTCHAS.filter(g => g.kind === 'pin' && !['low-frequency', 'fast-spi'].includes(g.id) && g.pins.includes(s)).forEach(g => h += `<p class="warn"><b>Watch out.</b> <a href="${TO}gotcha-${g.id}">${g.t}</a></p>`);
   }
   h += `<table><thead><tr><th>Package</th><th>Pad</th></tr></thead><tbody>${where}</tbody></table>`;
   if (isGpio(s)) {
-    const cnf = REGS.P0.find(r => r.n === 'PIN_CNF[n]');
-    h += `<p>On the <a href="#microbit">micro:bit V2</a>: ${MB_PINS[s] ? MB_PINS[s].replace(/^(?!LED)./, c => c.toLowerCase()) : 'not connected'}.</p><h3>Set up ${s}</h3><div class="form">${cnf.f.map(f => `<label for="cnf-${f[0]}">${{ DIR: 'Direction', INPUT: 'Input buffer', PULL: 'Pull', DRIVE: 'Drive', SENSE: 'Wake on level' }[f[0]]}<select id="cnf-${f[0]}" data-lsb="${f[1]}">${f[4].map(e => `<option value="${e[0]}"${(2 >>> f[1] & (1 << f[2]) - 1) === e[0] ? ' selected' : ''}>${e[1]}</option>`).join('')}</select></label>`).join('')}</div>${copyBox('cnfcode')}<p class="dim" style="font-size:15px">${src('gpio.html', 'GPIO chapter')} · ${src('pin.html', 'Pin assignments')}</p>`;
+    const cnf = window.NRF_REGS.P0.find(r => r.n === 'PIN_CNF[n]'); // the same on all three chips
+    h += `${onBoard(s)}<h3>Set up ${s}</h3><div class="form">${cnf.f.map(f => `<label for="cnf-${f[0]}">${{ DIR: 'Direction', INPUT: 'Input buffer', PULL: 'Pull', DRIVE: 'Drive', SENSE: 'Wake on level' }[f[0]]}<select id="cnf-${f[0]}" data-lsb="${f[1]}">${f[4].map(e => `<option value="${e[0]}"${(2 >>> f[1] & (1 << f[2]) - 1) === e[0] ? ' selected' : ''}>${e[1]}</option>`).join('')}</select></label>`).join('')}</div>${copyBox('cnfcode')}<p class="dim" style="font-size:15px">${src('gpio.html', 'GPIO chapter')} · ${src('pin.html', 'Pin assignments')}</p>`;
   } else h += `<p>${src('pin.html', 'Pin assignments')}</p>`;
   box.innerHTML = h;
   if (isGpio(s)) {
@@ -123,7 +137,7 @@ function pinPanel() {
 }
 function pinTable() {
   const p = PACKAGES[pkg];
-  return `<div class="scroll"><table><thead><tr><th>Pad</th><th>Signal</th><th>Function</th><th>Use</th></tr></thead><tbody>${p.pads.filter(([, s]) => pinFilter === 'all' || tags(s, p).includes(pinFilter)).map(([a, s]) => `<tr><td>${a === 'EP' ? 'Die pad' : a}</td><td><a href="#${isGpio(s) ? pinId(s) : 'pins'}" data-pin="${s}">${s}</a></td><td>${isGpio(s) ? (GPIO_FN[s] || []).map(f => f[1]).join(', ') || 'GPIO' : SPECIAL[s][1]}</td><td>${p.lf.includes(s) ? 'Slow only' : p.sck.includes(s) ? '8 Mbps SCK' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table><thead><tr><th>Pad</th><th>Signal</th><th>Function</th><th>Use</th></tr></thead><tbody>${p.pads.filter(([, s]) => pinFilter === 'all' || tags(s, p).includes(pinFilter)).map(([a, s]) => `<tr><td>${a === 'EP' ? 'Die pad' : a}</td><td><a href="${TO}${isGpio(s) ? pinId(s) : 'pins'}" data-pin="${s}">${s}</a></td><td>${isGpio(s) ? (GPIO_FN[s] || []).map(f => f[1]).join(', ') || 'GPIO' : SPECIAL[s][1]}</td><td>${p.lf.includes(s) ? 'Slow only' : p.sck.includes(s) ? '8 Mbps SCK' : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function drawGpios() {
   $('#gpios').innerHTML = ALL_GPIO.map(p => { const has = PACKAGES[pkg].pads.some(x => x[1] === p); return `<button type="button" data-pin="${p}" class="${has ? '' : 'no'}" aria-pressed="${p === selPin}"${has ? '' : ` title="Not on the ${PACKAGES[pkg].name}"`}>${p}</button>`; }).join('');
@@ -149,7 +163,7 @@ function pins() {
     if (t.dataset.pkg) { pkg = t.dataset.pkg; save('pkg', pkg); redraw(); return; }
     if (t.dataset.f) { pinFilter = t.dataset.f; redraw(); return; }
     e.preventDefault(); selPin = t.dataset.pin;
-    history.replaceState(null, '', '#' + (isGpio(selPin) ? pinId(selPin) : 'pins'));
+    history.replaceState(null, '', TO + (isGpio(selPin) ? pinId(selPin) : 'pins'));
     $$('#pkg .pad').forEach(g => g.classList.toggle('sel', g.dataset.pin === selPin)); drawGpios(); pinPanel();
     if (!t.closest('#pkg') || innerWidth <= 900) $('#pinbox').scrollIntoView({ block: 'nearest' });
   };
@@ -168,7 +182,7 @@ function blocks() {
     const l = BLOCKS.filter(b => (fam === 'all' || b.fam === fam) && (state === 'all' || studied.has(b.id) === (state === 'done')) && (b.name + b.chip + b.sum + b.id).toLowerCase().includes(q));
     $$('[data-fam]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fam === fam)); $$('[data-st]').forEach(b => b.setAttribute('aria-pressed', b.dataset.st === state));
     $('#count').textContent = `${l.length} block${l.length === 1 ? '' : 's'} shown`;
-    $('#cards').innerHTML = Object.entries(FAMILIES).map(([k, t]) => { const f = l.filter(b => b.fam === k); return f.length ? `<h2>${t}</h2><div class="cards">${f.map(b => `<a href="#block-${b.id}"><b>${b.name}</b><span>${b.sum}</span><em>${b.fig}</em><i>${studied.has(b.id) ? '✓ Studied' : 'Not studied yet'}</i></a>`).join('')}</div>` : ''; }).join('') || '<p>No block matches. Clear the filter or choose another family.</p>';
+    $('#cards').innerHTML = Object.entries(FAMILIES).map(([k, t]) => { const f = l.filter(b => b.fam === k); return f.length ? `<h2>${t}</h2><div class="cards">${f.map(b => `<a href="${TO}block-${b.id}"><b>${b.name}</b><span>${b.sum}</span><em>${b.fig}</em><i>${studied.has(b.id) ? '✓ Studied' : 'Not studied yet'}</i></a>`).join('')}</div>` : ''; }).join('') || '<p>No block matches. Clear the filter or choose another family.</p>';
   };
   main.firstChild.addEventListener('click', e => { const t = e.target.closest('[data-fam],[data-st]'); if (t) { if (t.dataset.fam) fam = t.dataset.fam; else state = t.dataset.st; draw(); } });
   $('#bq').addEventListener('input', e => { blockQ = e.target.value; draw(); });
@@ -178,16 +192,16 @@ function blocks() {
 function blockPage(id, wantReg) {
   const b = block(id), i = BLOCKS.indexOf(b), prev = BLOCKS[(i + BLOCKS.length - 1) % BLOCKS.length], next = BLOCKS[(i + 1) % BLOCKS.length];
   const got = GOTCHAS.filter(g => g.block === id), inst = INST.filter(x => b.regs.includes(x[2]));
-  main.innerHTML = `<section class="band board"><p><a href="#blocks">All blocks</a> / ${FAMILIES[b.fam]}</p>
+  main.innerHTML = `<section class="band board"><p><a href="${TO}blocks">All blocks</a> / ${FAMILIES[b.fam]}</p>
     <div class="row" style="justify-content:space-between;gap:20px"><div style="flex:1 1 420px"><h1>${b.name}</h1><p style="margin-top:12px;font-size:18px">${b.sum}</p></div><div class="big">${b.fig}</div></div>
     <button type="button" class="pill" id="mark"></button></section>
-  <section class="band"><div class="two"><div><h2>Key facts</h2><ul class="facts" style="margin-top:12px">${b.facts.map(f => `<li>${f}</li>`).join('')}</ul><p style="margin-top:14px">${src(b.page, 'Read this chapter in the product specification')}</p>${learn(id) ? `<h2 class="gaptop">Practise it</h2><p class="learnit">${learn(id)}</p>` : ''}</div>
-    <div>${got.length ? `<h2>Watch out</h2><ul class="list" style="margin:12px 0 26px">${got.map(g => `<li><a href="#gotcha-${g.id}">${g.t}</a></li>`).join('')}</ul>` : ''}
-    <h2>Known errata, revision 2</h2>${b.err.length ? `<ul class="list" style="margin-top:12px">${b.err.map(([n, t]) => `<li><a href="${ERR}anomaly_833_${n}.html">${n}</a> ${t}</li>`).join('')}</ul>` : `<p style="margin-top:12px">Nordic’s <a href="${ERR}err_833_new.html">errata list</a> has no entry for this block.</p>`}</div></div></section>
+  <section class="band"><div class="two"><div><h2>Key facts</h2><ul class="facts" style="margin-top:12px">${b.facts.map(f => `<li>${f}</li>`).join('')}</ul><p style="margin-top:14px">${src(b.page, 'Read this chapter in the product specification')}</p>${learn(id) ? `<h2 class="gaptop">Practise it${isMb ? '' : ' on a micro:bit V2'}</h2><p class="learnit">${learn(id)}</p>` : ''}</div>
+    <div>${got.length ? `<h2>Watch out</h2><ul class="list" style="margin:12px 0 26px">${got.map(g => `<li><a href="${TO}gotcha-${g.id}">${g.t}</a></li>`).join('')}</ul>` : ''}
+    <h2>Known errata, revision ${C.rev}</h2>${b.err.length ? `<ul class="list" style="margin-top:12px">${b.err.map(([n, t]) => `<li><a href="${ERR}anomaly_${C.num}_${n}.html">${n}</a> ${t}</li>`).join('')}</ul>` : `<p style="margin-top:12px">Nordic’s <a href="${ERR}err_${C.num}_new.html">errata list</a> has no entry for this block.</p>`}</div></div></section>
   ${b.regs.length ? `<section class="band" id="regsec"><h2>Registers</h2><p>Open a register to see its bits. Change a bit, a field or the hex value and the rest follows.</p>
     <div class="row"><label class="lab" for="inst">Instance<select id="inst">${inst.map(x => `<option value="${x[0]}">${x[0]} at ${hex(x[1])}</option>`).join('')}</select></label><label class="lab" for="rq">Find a register or field<input id="rq" type="search" autocomplete="off"></label></div>
     <p id="instnote" class="dim"></p><div class="regs" id="regs"></div></section>` : ''}
-  <section class="band soft"><div class="row" style="justify-content:space-between"><a href="#block-${prev.id}">Previous: ${prev.name}</a><a href="#block-${next.id}">Next: ${next.name}</a></div></section>`;
+  <section class="band soft"><div class="row" style="justify-content:space-between"><a href="${TO}block-${prev.id}">Previous: ${prev.name}</a><a href="${TO}block-${next.id}">Next: ${next.name}</a></div></section>`;
   const mark = $('#mark'), paint = () => { const on = studied.has(id); mark.setAttribute('aria-pressed', on); mark.textContent = on ? '✓ Studied' : 'Mark as studied'; };
   mark.onclick = () => { studied.has(id) ? studied.delete(id) : studied.add(id); save('studied', [...studied]); paint(); nav('blocks'); }; paint();
   if (b.regs.length) registers(inst, wantReg);
@@ -202,10 +216,10 @@ function registers(inst, want) {
     const x = cur(), q = rq.value.trim().toLowerCase();
     const rows = REGS[x[2]].filter(r => !q || (r.n + ' ' + r.t + ' ' + (r.f || []).map(f => f[0]).join(' ')).toLowerCase().includes(q));
     const nt = [x[3] == null ? 'No interrupt of its own.' : `Interrupt ${x[3]}.`];
-    if (/^SPIM[012]$/.test(x[0])) nt.push('CSNPOL, PSELDCX, DCXCNT, IFTIMING, PSEL.CSN and rates above 8 Mbps exist on SPIM3 only.');
+    if (/^SPIM[012]$/.test(x[0]) && INST.some(i => i[0] === 'SPIM3')) nt.push('CSNPOL, PSELDCX, DCXCNT, IFTIMING, PSEL.CSN and rates above 8 Mbps exist on SPIM3 only.');
     if (/^TIMER[012]$/.test(x[0])) nt.push('Only compare registers 0 to 3 exist on this instance.');
     if (x[0] === 'RTC0') nt.push('Compare register 3 does not exist on this instance.');
-    if (x[0] === 'P1') nt.push('Only bits and pins 0 to 9 exist on P1.');
+    if (x[0] === 'P1') nt.push(`Only bits and pins 0 to ${C.p1 - 1} exist on P1.`);
     if (/^(UART0|SPI\d|TWI\d)$/.test(x[0])) nt.push('Deprecated. Use the EasyDMA version for new designs.');
     $('#instnote').textContent = nt.join(' ');
     let last = '';
@@ -222,7 +236,6 @@ function registers(inst, want) {
   if (want?.reg) { const b = $$('.reg', box).find(x => x.dataset.r === want.reg); if (b) { b.click(); requestAnimationFrame(() => b.scrollIntoView({ block: 'center' })); } }
 }
 
-let uid = 0;
 function decoder(host, x, r) {
   const k = 'd' + ++uid, F = r.f || [], dims = r.d || []; let v = r.w ? 0 : r.r >>> 0, writing = !!r.w; const idx = dims.map(() => 0);
   const max = f => f[2] === 32 ? 0xFFFFFFFF : 2 ** f[2] - 1, get = f => Math.floor(v / 2 ** f[1]) % 2 ** f[2];
@@ -283,7 +296,7 @@ function decoder(host, x, r) {
 
 /* ---------- Gotchas ---------- */
 function gotchas(at) {
-  const card = g => `<li id="g-${g.id}"><h3>${g.t}</h3><p style="margin:8px 0">${g.b}</p><p>${(g.pins || []).slice(0, 5).map(p => `<a href="#${pinId(p)}">${p}</a>`).concat(`<a href="#block-${g.block}">${block(g.block).name}</a>`, `<a href="${g.url || PS + g.page}">${g.src || 'Specification'}</a>`).join(' · ')}</p></li>`;
+  const card = g => `<li id="g-${g.id}"><h3>${g.t}</h3><p style="margin:8px 0">${g.b}</p><p>${(g.pins || []).slice(0, 5).map(p => `<a href="${TO}${pinId(p)}">${p}</a>`).concat(`<a href="${TO}block-${g.block}">${block(g.block).name}</a>`, `<a href="${g.url || PS + g.page}">${g.src || 'Specification'}</a>`).join(' · ')}</p></li>`;
   const col = k => GOTCHAS.filter(g => g.kind === k);
   main.innerHTML = `<section class="band board"><h1>Hardware gotchas</h1><p>${GOTCHAS.length} things that surprise people new to this chip. Each one links to its source.</p></section>
   <section class="band"><div class="two"><div><h2>On particular pins</h2><ul class="list" style="margin-top:14px">${col('pin').map(card).join('')}</ul></div><div><h2>Across the chip</h2><ul class="list" style="margin-top:14px">${col('chip').slice(0, 5).map(card).join('')}</ul></div></div>
@@ -295,7 +308,7 @@ function gotchas(at) {
 function lookup(a) {
   const R = REGIONS.find(r => a >= r.a && a <= r.e);
   if (!R) return { h: 'Nothing is mapped at this address. An access here causes a fault.' };
-  const res = [], isP = a >= 0x40000000 && a < 0x50001000 || a >= 0x10000000 && a < 0x10002000;
+  const res = [], isP = a >= 0x40000000 && a < 0x50100000 || a >= 0x10000000 && a < 0x10002000;
   if (isP) for (const x of INST) {
     // P1 is based at 0x50000300, but its first register sits at 0x50000804, after the last P0 register
     const lo = x[0] === 'P1' ? 0x50000800 : x[1], hi = x[0] === 'P0' ? 0x50000800 : (x[1] & ~0xFFF) + 0x1000;
@@ -303,18 +316,10 @@ function lookup(a) {
     let hit = null; for (const r of REGS[x[2]]) { const d = r.d || [], rel = a - x[1] - r.o; if (!d.length ? rel === 0 : d.length === 1 && rel >= 0 && rel % d[0][1] === 0 && rel / d[0][1] < d[0][0]) hit = { n: r.n.replace('[n]', d.length ? `[${rel / d[0][1]}]` : ''), k: r.n }; }
     res.push({ inst: x[0], type: x[2], hit });
   }
-  const page = a >= 0 && R.n === 'Flash' ? ` This is page ${Math.floor(a / 4096)} of 128.` : '';
+  const page = a >= 0 && R.n === 'Flash' ? ` This is page ${Math.floor(a / 4096)} of ${C.pages}.` : '';
   return { r: R, h: `<b>${R.n}.</b> ${R.d}${page}`, res };
 }
-const CLK = {
-  nodes: { hfint: [0, 0, 'HFINT', 'internal, 64 MHz'], hfxo: [0, 1, 'HFXO', '32 MHz crystal, 64 MHz out'], lfsynt: [0, 2, 'LFSYNT', 'made from HFCLK'], lfrc: [0, 3, 'LFRC', 'internal, the default'], lfxo: [0, 4, 'LFXO', '32.768 kHz crystal'],
-    cpuclk: [1, .4, 'HCLK64M', '64 MHz'], pclk: [1, 1.7, 'PCLK32M, 16M, 1M', 'peripheral clocks'], lfclk: [1, 3.3, 'LFCLK', '32.768 kHz'],
-    cpu: [2, 0, 'CPU', 'and memory buses'], xo: [2, 1, 'Radio, USB, NFC', 'need HFXO running'], per: [2, 2, 'TIMER, PWM, serial, SAADC', 'run on either source'], rtc: [2, 3, 'RTC', 'keeps time in sleep'], wdt: [2, 4, 'WDT', 'starts LFRC if needed'] },
-  edges: [['hfint', 'cpuclk'], ['hfint', 'pclk'], ['hfxo', 'cpuclk'], ['hfxo', 'pclk'], ['lfsynt', 'lfclk'], ['lfrc', 'lfclk'], ['lfxo', 'lfclk'], ['cpuclk', 'cpu'], ['pclk', 'xo'], ['pclk', 'per'], ['lfclk', 'rtc'], ['lfclk', 'wdt']],
-  say: { hfint: 'HFINT is what the chip boots on. It starts fast and is accurate to ±1.5 % (typical), which is too coarse for the radio and USB.', hfxo: 'HFXO is the crystal oscillator. Start it with HFCLKSTART. The radio, USB and an active NFC tag depend on it.', lfsynt: 'LFSYNT divides HFCLK down to 32.768 kHz. It saves a crystal, but keeps HFCLK running, so sleep current rises.', lfrc: 'LFRC needs no parts. Calibrate it against HFXO to get within ±500 ppm.', lfxo: 'LFXO uses 0.23 µA against 0.7 µA for LFRC and is more accurate, but costs a crystal and two pins.',
-    cpuclk: 'HCLK64M is the CPU clock. The CPU always runs at 64 MHz and stops in sleep.', pclk: 'PCLK32M, PCLK16M and PCLK1M are derived from HFCLK and started on demand.', lfclk: 'LFCLK keeps going in System ON sleep. Your firmware picks the source and starts it.', cpu: 'The CPU runs from either high frequency source.', xo: 'These blocks need crystal accuracy. Start HFXO before you use them.', per: 'These work on HFINT, but their timing is only as accurate as the source. Start HFXO for precise baud rates.', rtc: 'The RTC runs from LFCLK, which is why it can wake the chip at very low current.', wdt: 'The watchdog runs from LFCLK, and forces LFRC on if no other source is running.' }
-};
-const amp = u => u >= 1000 ? `${+(u / 1000).toFixed(1)} mA` : `${+u.toFixed(1)} µA`;
+const LOW = .85 * Math.min(...CURRENTS.map(c => c.v)), SPAN = Math.log10(1.03 * Math.max(...CURRENTS.map(c => c.v)) / LOW);
 
 function memory() {
   main.innerHTML = `<section class="band board"><h1>Memory, clocks and power</h1><p>Where everything lives, what drives it and what it costs in current.</p></section>
@@ -322,9 +327,9 @@ function memory() {
     <div class="map" id="map">${REGIONS.map((r, i) => `<button type="button" data-i="${i}" class="${r.k ? 'k' : ''}"><b>${r.n}</b><code>${hex(r.a)} to ${hex(r.e)}</code><span>${r.s}</span></button>`).join('')}</div>
     <div class="two" style="align-items:start"><label class="lab" for="addr">Look up an address<input id="addr" class="mono" value="0x40007510" spellcheck="false" autocomplete="off"></label><div id="found" aria-live="polite"></div></div></section>
   <section class="band soft"><h2>The clock tree</h2><p>Select a clock or a block to trace its path.</p><div class="scroll"><svg id="clk" viewBox="0 0 960 400" role="group" aria-label="Clock tree, sources on the left and blocks on the right"></svg></div><p id="clksay" aria-live="polite"></p><p>${src('clock.html', 'Clock chapter')}</p></section>
-  <section class="band"><h2>Current, from busy to off</h2><p>Typical values at 3 V and 25 °C. The scale is logarithmic: each quarter of the bar is about a factor of 13.</p>
-    <div class="ladder">${CURRENTS.map(c => `<div class="${c.act ? 'act' : ''}"><span>${c.n}<small>${c.d}</small></span><span><i style="width:${(Math.log10(c.v) - Math.log10(.5)) / (Math.log10(16000) - Math.log10(.5)) * 100}%"></i></span><b>${amp(c.v)}</b></div>`).join('')}</div>
-    <p>${src('chapters/current_consumption/doc/frontpage.html', 'Current consumption chapter')}</p></section>
+  <section class="band"><h2>Current, from busy to off</h2><p>Typical values at 3 V and 25 °C. The scale is logarithmic: each quarter of the bar is about a factor of ${Math.round(10 ** (SPAN / 4))}.</p>
+    <div class="ladder">${CURRENTS.map(c => `<div class="${c.act ? 'act' : ''}"><span>${c.n}<small>${c.d}</small></span><span><i style="width:${Math.log10(c.v / LOW) / SPAN * 100}%"></i></span><b>${amp(c.v)}</b></div>`).join('')}</div>
+    <p>${src(C.currents, 'Current consumption chapter')}</p></section>
   <section class="band soft"><h2>How long will a battery last?</h2><div class="two" style="align-items:start"><div class="form">
     <label for="c-cap">Battery, mAh<input id="c-cap" type="number" min="1" value="220"></label><label for="c-act">When awake<select id="c-act">${CURRENTS.filter(c => c.act).map(c => `<option value="${c.id}">${c.n}, ${amp(c.v)}</option>`).join('')}</select></label>
     <label for="c-ms">Awake for, ms<input id="c-ms" type="number" min="0" step="any" value="5"></label><label for="c-s">Every, seconds<input id="c-s" type="number" min="0.001" step="any" value="1"></label>
@@ -333,7 +338,7 @@ function memory() {
   const show = a => {
     const f = $('#found'), l = lookup(a);
     $$('#map button').forEach((b, i) => b.setAttribute('aria-pressed', REGIONS[i] === l.r));
-    f.innerHTML = `<p>${l.h}</p>` + (l.res?.length ? `<ul class="list" style="margin-top:10px">${l.res.map(x => { const b = BLOCKS.find(b => b.regs.includes(x.type)); const to = b ? ` href="#block-${b.id}"${x.hit ? ` data-reg="${x.inst}|${x.hit.k}"` : ` data-reg="${x.inst}|"`}` : ''; return `<li>${b ? `<a${to}>` : ''}<code>${x.inst}${x.hit ? '->' + x.hit.n : ''}</code>${b ? '</a>' : ''}${x.hit ? '' : ', no register at this offset'}</li>`; }).join('')}</ul>` : l.r?.block ? `<p style="margin-top:8px"><a href="#block-${l.r.block}">${block(l.r.block).name}</a></p>` : '');
+    f.innerHTML = `<p>${l.h}</p>` + (l.res?.length ? `<ul class="list" style="margin-top:10px">${l.res.map(x => { const b = BLOCKS.find(b => b.regs.includes(x.type)); const to = b ? ` href="${TO}block-${b.id}"${x.hit ? ` data-reg="${x.inst}|${x.hit.k}"` : ` data-reg="${x.inst}|"`}` : ''; return `<li>${b ? `<a${to}>` : ''}<code>${x.inst}${x.hit ? '->' + x.hit.n : ''}</code>${b ? '</a>' : ''}${x.hit ? '' : ', no register at this offset'}</li>`; }).join('')}</ul>` : l.r?.block ? `<p style="margin-top:8px"><a href="${TO}block-${l.r.block}">${block(l.r.block).name}</a></p>` : '');
   };
   $('#map').onclick = e => { const b = e.target.closest('button'); if (b) { const r = REGIONS[b.dataset.i]; $('#addr').value = hex(r.a); show(r.a); } };
   $('#addr').oninput = e => { const s = e.target.value.trim(); if (/^(0x)?[0-9a-f]{1,8}$/i.test(s)) show(parseInt(s.replace(/^0x/i, ''), 16)); else $('#found').innerHTML = '<p>Type a hexadecimal address, such as 0x20000000.</p>'; };
@@ -388,15 +393,15 @@ function microbit() {
   <section class="band"><h2>Edge connector</h2><p>Nineteen signals reach the edge. Seven are free as they come, and two more once you turn off NFC. P19 and P20 are the accessory I²C bus.</p>
     <div class="row" id="mbuse" role="group" aria-label="Show edge pins">${[['all', 'All'], ['free', 'Free to use'], ['care', 'Free with a condition'], ['taken', 'Used by the board'], ['ana', 'Analog']].map(([k, t]) => `<button type="button" class="pill" data-use="${k}">${t}</button>`).join('')}</div><div id="mbedge"></div>
     <p><a href="${MB_SRC.edge}">Edge connector reference</a></p></section>
-  <section class="band soft"><div class="two"><div><h2>Blocks you will use</h2><ul class="list" style="margin-top:12px">${MB_BLOCKS.use.map(([i, t]) => `<li><a href="#block-${i}">${block(i).name}</a><br>${t}</li>`).join('')}</ul></div>
-    <div><h2>Before you write code</h2><ul class="list" style="margin-top:12px">${MB_NOTES.map(([t, b, i]) => `<li><h3>${t}</h3><p style="margin:6px 0">${b}</p><a href="#block-${i}">${block(i).name}</a></li>`).join('')}</ul>
-      <h2 style="margin-top:26px">Not usable here</h2><ul class="list" style="margin-top:12px">${MB_BLOCKS.not.map(([i, t]) => `<li><a href="#block-${i}">${block(i).name}</a><br>${t}</li>`).join('')}<li>${spare.map(mbPin).join(', ')}<br>These ${spare.length} GPIOs are not connected to anything.</li></ul></div></div></section>
+  <section class="band soft"><div class="two"><div><h2>Blocks you will use</h2><ul class="list" style="margin-top:12px">${MB_BLOCKS.use.map(([i, t]) => `<li><a href="${TO}block-${i}">${block(i).name}</a><br>${t}</li>`).join('')}</ul></div>
+    <div><h2>Before you write code</h2><ul class="list" style="margin-top:12px">${MB_NOTES.map(([t, b, i]) => `<li><h3>${t}</h3><p style="margin:6px 0">${b}</p><a href="${TO}block-${i}">${block(i).name}</a></li>`).join('')}</ul>
+      <h2 style="margin-top:26px">Not usable here</h2><ul class="list" style="margin-top:12px">${MB_BLOCKS.not.map(([i, t]) => `<li><a href="${TO}block-${i}">${block(i).name}</a><br>${t}</li>`).join('')}<li>${spare.map(mbPin).join(', ')}<br>These ${spare.length} GPIOs are not connected to anything.</li></ul></div></div></section>
   <section class="band"><h2>What the chip draws on this board</h2><p>Typical chip current at 3 V with the DC/DC converter off. LEDs, sensors and the interface MCU come on top.</p>
     <div class="ladder">${MB_CURRENTS.map(([n, v]) => `<div class="act"><span>${n}</span><span><i style="width:${v / 16700 * 100}%"></i></span><b>${amp(v)}</b></div>`).join('')}</div>
-    <p>Sleep currents and a battery estimate are under <a href="#memory">Memory, clocks, power</a>. That estimate assumes the DC/DC converter is on.</p>
+    <p>Sleep currents and a battery estimate are under <a href="${TO}memory">Memory, clocks, power</a>. That estimate assumes the DC/DC converter is on.</p>
     <p class="dim">Wiring from the <a href="${MB_SRC.hw}">V2.2.1 schematic</a> and the <a href="${MB_SRC.map}">micro:bit pin map</a>. The V2.00 board has the same nRF52833 pin map but a different interface MCU.</p></section>`;
   const svg = $('#mb'), box = $('#mbbox'); svg.innerHTML = boardSvg();
-  const links = l => l.length ? `<p>Blocks: ${l.map(i => `<a href="#block-${i}">${block(i).name}</a>`).join(', ')}</p>` : '';
+  const links = l => l.length ? `<p>Blocks: ${l.map(i => `<a href="${TO}block-${i}">${block(i).name}</a>`).join(', ')}</p>` : '';
   const show = () => {
     let h, code = '';
     if (mbSel === 'led') {
@@ -439,41 +444,61 @@ function ratings() {
 }
 
 /* ---------- Routing ---------- */
-let wantReg = null;
+/* The page of another chip that matches this one, for the chip switch. */
+const same = (c, h, ch) => {
+  const m = h.match(/^block-(.+)$/);
+  if (m) return c.BLOCKS.some(b => b.id === m[1]) ? h : 'blocks';
+  return ch === 'microbit' ? 'inside' : ch;
+};
 function route(h) {
-  let ch = h, m;
+  h = h.slice(C.prefix.length); let ch = h, m;
   if (m = h.match(/^block-(.+)$/)) { if (block(m[1])) { ch = 'blocks'; blockPage(m[1], wantReg); } else { ch = 'blocks'; blocks(); } }
   else if (m = h.match(/^pin-p(\d)-(\d\d)$/)) { const p = `P${m[1]}.${m[2]}`; ch = 'pins'; if (ALL_GPIO.includes(p)) selPin = p; pins(); }
   else if (m = h.match(/^gotcha-(.+)$/)) { ch = 'gotchas'; gotchas(m[1]); }
   else if (m = h.match(/^blocks-(.+)$/)) { ch = 'blocks'; if (FAMILIES[m[1]]) fam = m[1]; blocks(); }
-  else if (h === 'pins') pins(); else if (h === 'blocks') { fam = 'all'; blocks(); } else if (h === 'gotchas') gotchas(); else if (h === 'memory') memory(); else if (h === 'ratings') ratings(); else if (h === 'microbit') microbit();
+  else if (h === 'pins') pins(); else if (h === 'blocks') { fam = 'all'; blocks(); } else if (h === 'gotchas') gotchas(); else if (h === 'memory') memory(); else if (h === 'ratings') ratings(); else if (h === 'microbit' && isMb) microbit();
   else { ch = 'inside'; inside(); }
+  $('.board', main).insertAdjacentHTML('afterbegin', `<div class="row chips" role="navigation" aria-label="Chip">${CHIPS.map(c => `<a class="pill" href="#${c.prefix}${same(c, h, ch)}"${c === C ? ' aria-current="page"' : ''}>${c.name}</a>`).join('')}</div>`);
   const jump = wantReg?.reg || /^gotcha-/.test(h); wantReg = null; nav(ch); if (!jump) scrollTo(0, 0);
 }
+const INDEX = [
+  ...ALL_GPIO.map(p => ({ t: p, s: 'Pin' + (GPIO_FN[p] ? ', ' + GPIO_FN[p].map(f => f[1]).join(', ') : '') + (isMb && MB_PINS[p] ? '. micro:bit V2: ' + MB_PINS[p] : ''), h: TO + pinId(p), w: 0 })),
+  ...BLOCKS.map(b => ({ t: b.name, s: `${b.chip}. ${b.sum}`, h: `${TO}block-${b.id}`, w: 1 })),
+  ...GOTCHAS.map(g => ({ t: g.t, s: 'Gotcha', h: `${TO}gotcha-${g.id}`, w: 2 })),
+  ...BLOCKS.flatMap(b => b.regs.flatMap(k => REGS[k].map(r => ({ t: `${k}->${r.n}`, s: r.t, h: `${TO}block-${b.id}`, r: `${k}|${r.n}`, w: 3 }))))
+];
+const owns = h => h.startsWith(C.prefix) && (h = h.slice(C.prefix.length), CHAPTERS.some(c => c[0] === h) || /^(block|blocks|pin|gotcha)-/.test(h));
+return { C, owns, route, INDEX, studied: () => studied.size };
+}
+
+SHEETS.push(...CHIPS.map(sheet));
+const sheetFor = h => SHEETS.find(s => s.owns(h));
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-reg]');
-  if (r) { const [i, g] = r.dataset.reg.split('|'); wantReg = { inst: i, reg: g }; if (r.getAttribute('href') === location.hash) { e.preventDefault(); route(location.hash.slice(1)); } }
+  if (r) { const [i, g] = r.dataset.reg.split('|'), at = location.hash.slice(1); wantReg = { inst: i, reg: g }; if (r.getAttribute('href') === '#' + at) { e.preventDefault(); sheetFor(at).route(at); } }
   if (e.target.id === 'skip') { e.preventDefault(); main.focus(); }
 });
 
 /* ---------- Search ---------- */
-const LESSONS = window.LESSONS, learn = id => LESSONS.map((l, i) => l.blocks.includes(id) ? `<a href="#lesson-${i + 1}">Lesson ${i + 1}, ${l.t}</a>` : '').filter(Boolean).join('<br>');
-const INDEX = [
+/* Searches one chip at a time: the one named in the search, or else the one on the page. */
+const COMMON = [
   ...LESSONS.map((l, i) => ({ t: l.t, s: `Lesson ${i + 1}. ${l.s}`, h: `#lesson-${i + 1}`, w: 2 })),
-  ...ALL_GPIO.map(p => ({ t: p, s: 'Pin' + (GPIO_FN[p] ? ', ' + GPIO_FN[p].map(f => f[1]).join(', ') : '') + (MB_PINS[p] ? '. micro:bit V2: ' + MB_PINS[p] : ''), h: '#' + pinId(p), w: 0 })),
-  ...BLOCKS.map(b => ({ t: b.name, s: `${b.chip}. ${b.sum}`, h: '#block-' + b.id, w: 1 })),
+  ...CHIPS.map(c => ({ t: `${c.name} datasheet`, s: 'Blocks, pins, registers, memory, ratings', h: `#${c.prefix}inside`, w: 0 })),
   { t: 'Pinout', s: 'Labelled micro:bit V2, pin picker, functions and traps', h: '#pinout', w: 0 },
   ...window.DK.search,
-  { t: 'micro:bit V2', s: 'Board, LED matrix, edge connector, starter code', h: '#microbit', w: 0 },
-  ...GOTCHAS.map(g => ({ t: g.t, s: 'Gotcha', h: '#gotcha-' + g.id, w: 2 })),
-  ...BLOCKS.flatMap(b => b.regs.flatMap(k => REGS[k].map(r => ({ t: `${k}->${r.n}`, s: r.t, h: '#block-' + b.id, r: `${k}|${r.n}`, w: 3 }))))
+  { t: 'micro:bit V2', s: 'Board, LED matrix, edge connector, starter code', h: '#microbit', w: 0 }
 ];
 const q = $('#q'), hits = $('#hits'); let act = -1;
 const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', false); act = -1; };
+const chipOf = h => sheetFor(h) || SHEETS.find(s => window.DK.owns(h) && window.DK.kitOf(h) === s.C.kit?.[0]) || SHEETS[0];
 const find = () => {
-  const w = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return close();
-  const l = INDEX.map(x => { const t = x.t.toLowerCase(), a = t + ' ' + x.s.toLowerCase(); if (!w.every(k => a.includes(k))) return null; return { x, r: (t.startsWith(w[0]) ? 0 : w.every(k => t.includes(k)) ? 4 : 8) + x.w }; }).filter(Boolean).sort((a, b) => a.r - b.r).slice(0, 30);
-  hits.innerHTML = l.map(({ x }) => `<a role="option" href="${x.h}"${x.r ? ` data-reg="${x.r}"` : ''}>${esc(x.t)}<small>${esc(x.s)}</small></a>`).join('') || '<p>Nothing found. Try a pin such as P0.13, a register such as PIN_CNF or a topic such as timers.</p>';
+  const all = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!all.length) return close();
+  const isName = k => /^(nrf)?52\d{3}$/.test(k) && SHEETS.find(s => k.endsWith(s.C.id.slice(3)));
+  const named = all.map(isName).find(Boolean), S = named || chipOf(location.hash.slice(1)), w = all.filter(k => !isName(k));
+  const rank = (list, w) => list.map(x => { const t = x.t.toLowerCase(), a = t + ' ' + x.s.toLowerCase(); if (!w.every(k => a.includes(k))) return null; return { x, r: (t.startsWith(w[0]) ? 0 : w.every(k => t.includes(k)) ? 4 : 8) + x.w }; }).filter(Boolean);
+  const l = [...rank(COMMON, all), ...(w.length ? rank(S.INDEX, w) : [])].sort((a, b) => a.r - b.r).slice(0, 30);
+  hits.innerHTML = (l.map(({ x }) => `<a role="option" href="${x.h}"${x.r ? ` data-reg="${x.r}"` : ''}>${esc(x.t)}<small>${esc(x.s)}</small></a>`).join('') || '<p>Nothing found. Try a pin such as P0.13, a register such as PIN_CNF or a topic such as timers.</p>')
+    + `<p class="hint">Pins, blocks and registers are from the ${S.C.name}. For another chip, add its number, such as ${CHIPS.find(c => c !== S.C).id.slice(3)}.</p>`;
   hits.hidden = false; q.setAttribute('aria-expanded', true); act = -1;
 };
 q.addEventListener('input', find); q.addEventListener('focus', find);
@@ -486,6 +511,5 @@ hits.addEventListener('click', e => { if (e.target.closest('a')) { q.value = '';
 document.addEventListener('click', e => { if (!e.target.closest('.find')) close(); });
 document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
 
-const owns = h => CHAPTERS.some(c => c[0] === h) || /^(block|blocks|pin|gotcha)-/.test(h);
-window.Datasheet = { owns, route, studied: () => studied.size, count: BLOCKS.length };
+window.Datasheet = { owns: h => !!sheetFor(h), route: h => sheetFor(h).route(h), chip: h => sheetFor(h)?.C, studied: () => SHEETS[0].studied(), count: CHIPS[0].BLOCKS.length };
 }

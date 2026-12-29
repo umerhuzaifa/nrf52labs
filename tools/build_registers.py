@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Write docs/js/registers.js from Nordic's nrf52833.svd.
+"""Write the register files in docs/js from Nordic's SVD files.
 
-    curl -fsSLO https://raw.githubusercontent.com/NordicSemiconductor/nrfx/v2.11.0/mdk/nrf52833.svd
-    python3 tools/build_registers.py nrf52833.svd
+    base=https://raw.githubusercontent.com/NordicSemiconductor/nrfx/v2.11.0/mdk
+    curl -fsSLO $base/nrf52833.svd -O $base/nrf52.svd -O $base/nrf52840.svd
+    python3 tools/build_registers.py nrf52833.svd nrf52.svd nrf52840.svd
+
+nrf52.svd is the file for the nRF52832.
 
 Keys are short because the file is large: n name, o offset, a access, r reset
 value, t text, d array dimensions as [count, stride], f fields as
@@ -19,7 +22,13 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parent.parent / "docs" / "js" / "registers.js"
+JS = Path(__file__).resolve().parent.parent / "docs" / "js"
+# SVD file: the script to write, and the ending of the names it defines
+OUTPUT = {
+    "nrf52833.svd": ("registers.js", ""),
+    "nrf52.svd": ("registers832.js", "_832"),
+    "nrf52840.svd": ("registers840.js", "_840"),
+}
 ACCESS = {"read-only": "R", "write-only": "W", "read-write": "RW", "read-writeonce": "RW1", "writeonce": "W1"}
 # Nordic's product specification says "write '1' to clear", but the file has no mark for it.
 ONE_TO_CLEAR = {"RESETREAS", "LATCH"}
@@ -112,6 +121,7 @@ def read_registers(parent, default_reset, prefix="", base=0, dims=()):
 
 
 def main(svd):
+    target, ending = OUTPUT[Path(svd).name]
     root = ET.parse(svd).getroot()
     reset = number(root.findtext("resetValue"))
     registers, instances = {}, []
@@ -129,15 +139,16 @@ def main(svd):
     licence = clean(root.findtext("licenseText")).replace("\\n", "\n")
     compact = lambda value: json.dumps(value, separators=(",", ":"), ensure_ascii=False)
     body = ",\n".join(f"{json.dumps(k)}:[" + ",\n".join(map(compact, v)) + "]" for k, v in registers.items())
-    TARGET.write_text(
-        "/* Register descriptions derived from nrf52833.svd (Nordic nrfx MDK).\n"
-        f"{licence}\n*/\nwindow.NRF_INSTANCES={compact(instances)};\nwindow.NRF_REGS={{\n{body}\n}};\n",
+    (JS / target).write_text(
+        f"/* Register descriptions derived from {Path(svd).name} (Nordic nrfx MDK).\n"
+        f"{licence}\n*/\nwindow.NRF_INSTANCES{ending}={compact(instances)};\nwindow.NRF_REGS{ending}={{\n{body}\n}};\n",
         encoding="utf-8",
     )
-    print(f"wrote {sum(map(len, registers.values()))} registers")
+    print(f"{target}: {sum(map(len, registers.values()))} registers")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2 or any(Path(a).name not in OUTPUT for a in sys.argv[1:]):
         sys.exit(__doc__)
-    main(sys.argv[1])
+    for svd in sys.argv[1:]:
+        main(svd)
