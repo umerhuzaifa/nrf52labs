@@ -463,6 +463,7 @@ const INDEX = [
   ...ALL_GPIO.map(p => ({ t: p, s: 'Pin' + (GPIO_FN[p] ? ', ' + GPIO_FN[p].map(f => f[1]).join(', ') : '') + (MB_PINS[p] ? '. micro:bit V2: ' + MB_PINS[p] : ''), h: '#' + pinId(p), w: 0 })),
   ...BLOCKS.map(b => ({ t: b.name, s: `${b.chip}. ${b.sum}`, h: '#block-' + b.id, w: 1 })),
   { t: 'Pinout', s: 'Labelled micro:bit V2, pin picker, functions and traps', h: '#pinout', w: 0 },
+  ...window.DK.search,
   { t: 'micro:bit V2', s: 'Board, LED matrix, edge connector, starter code', h: '#microbit', w: 0 },
   ...GOTCHAS.map(g => ({ t: g.t, s: 'Gotcha', h: '#gotcha-' + g.id, w: 2 })),
   ...BLOCKS.flatMap(b => b.regs.flatMap(k => REGS[k].map(r => ({ t: `${k}->${r.n}`, s: r.t, h: '#block-' + b.id, r: `${k}|${r.n}`, w: 3 }))))

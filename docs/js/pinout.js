@@ -56,6 +56,9 @@ let sel = 'P0.02', kind = 'all', table = false;
 const tri = '<i class="po-tri" aria-hidden="true"></i>';
 const pinBtn = (p, text = p) => `<button type="button" class="po-link" data-po="${p}">${text}</button>`;
 
+/* Links between the boards that have a pinout. */
+const boards = here => `<div class="row" role="navigation" aria-label="Board">${[['mb', 'pinout', 'micro:bit V2'], ['dk', 'pinout-dk', 'nRF52 DK']].map(([k, h, t]) => `<a class="pill" href="#${h}"${k === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+
 /* ---------- board drawing ---------- */
 function board() {
   const tag = (p, x, y, w = 58) => `<g class="po-tag ${status(p)}" data-po="${p}" tabindex="0" role="button" aria-label="${p}, ${MB_PINS[p]}"><rect x="${x - w / 2}" y="${y - 13}" width="${w}" height="26" rx="4"/><text x="${x}" y="${y + 5}">${p}</text></g>`;
@@ -118,7 +121,7 @@ function route(h) {
   const m = h.match(/^pinout-p(\d)-(\d\d)$/), p = m && `P${m[1]}.${m[2]}`; if (ALL.includes(p)) sel = p;
   const wired = ALL.filter(x => MB_PINS[x]).length, used = ALL.filter(x => lessonsFor(x).length).length, pin = GOTCHAS.filter(g => g.kind === 'pin'), chip = GOTCHAS.filter(g => ['not-5v', 'regout0', 'shared-id', 'sleep-leaks'].includes(g.id));
   const card = (t, b, pins, id, more) => `<li><h3>${t}</h3><p>${b}</p><p>${pins.map(x => pinBtn(x)).join(' ')}</p><p>${more || ''}<a href="#block-${id}">${window.BLOCKS.find(x => x.id === id).name}</a></p></li>`;
-  main.innerHTML = `<section class="band board po-top"><h1>nRF52833 pinout on the micro:bit V2</h1><p>The chip has 42 GPIO pins. The board uses or brings out ${wired} of them, and the lessons use ${used}. Select a pin to see what it does.</p>
+  main.innerHTML = `<section class="band board po-top">${boards('mb')}<h1>nRF52833 pinout on the micro:bit V2</h1><p>The chip has 42 GPIO pins. The board uses or brings out ${wired} of them, and the lessons use ${used}. Select a pin to see what it does.</p>
     <div class="po-draw" id="po-draw" tabindex="0" role="group" aria-label="Pinout diagram, scrolls sideways on small screens">${board()}</div>
     <ul class="po-key-list">${['free', 'care', 'taken'].map(k => `<li><i class="${k}"></i>${STATUS[k]}</li>`).join('')}<li><i class="dash"></i>Part on the back of the board</li></ul></section>
   <section class="band"><h2>Pick a pin</h2><ul class="po-key-list"><li><u>Underlined</u> The lessons use it</li><li>${tri} Has a trap</li><li><i class="gone"></i>Not connected on the micro:bit</li></ul>
@@ -144,5 +147,5 @@ function route(h) {
   panel(); functions(); mark(); scrollTo(0, 0);
   if (p) $('#po-box').scrollIntoView({ block: 'center' });
 }
-window.Pinout = { owns: h => h === 'pinout' || /^pinout-p\d-\d\d$/.test(h), route, used: USED };
+window.Pinout = { owns: h => h === 'pinout' || /^pinout-p\d-\d\d$/.test(h), route, used: USED, boards };
 }
