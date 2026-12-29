@@ -8,7 +8,7 @@ Learn the nRF52833, the chip inside the micro:bit V2. This site joins an interac
 
 **Interactive datasheet.** A clickable diagram of the chip, pin maps for three packages, 39 hardware blocks, and a decoder for 840 registers. It also has a list of common traps, the memory map, a battery estimate and a micro:bit V2 page.
 
-**Pinout.** A labelled drawing of the micro:bit V2, a pin picker, a filter for special functions, and the pins to be careful with. A second page does the same for Nordic's nRF52 DK, which has the nRF52832, and adds starter code for that board.
+**Pinout.** A labelled drawing of the micro:bit V2, a pin picker, a filter for special functions, and the pins to be careful with. Two more pages do the same for Nordic's nRF52 DK (nRF52832) and nRF52840 DK, and add starter code for those boards.
 
 ![The labelled micro:bit V2 pinout](.github/images/pinout.png)
 

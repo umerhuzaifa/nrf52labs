@@ -57,7 +57,7 @@ const tri = '<i class="po-tri" aria-hidden="true"></i>';
 const pinBtn = (p, text = p) => `<button type="button" class="po-link" data-po="${p}">${text}</button>`;
 
 /* Links between the boards that have a pinout. */
-const boards = here => `<div class="row" role="navigation" aria-label="Board">${[['mb', 'pinout', 'micro:bit V2'], ['dk', 'pinout-dk', 'nRF52 DK']].map(([k, h, t]) => `<a class="pill" href="#${h}"${k === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+const boards = here => `<div class="row" role="navigation" aria-label="Board">${[['mb', 'pinout', 'micro:bit V2'], ['dk', 'pinout-dk', 'nRF52 DK'], ['dk840', 'pinout-dk840', 'nRF52840 DK']].map(([k, h, t]) => `<a class="pill" href="#${h}"${k === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
 
 /* ---------- board drawing ---------- */
 function board() {

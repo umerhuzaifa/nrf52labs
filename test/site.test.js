@@ -70,7 +70,7 @@ async function check(browser, url, { name, ...options }) {
   const width = options.viewport.width;
 
   await page.goto(url);
-  const pages = await page.evaluate(() => ['home', 'pinout', 'pinout-p0-14', 'pinout-dk', 'dk-p0-21', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
+  const pages = await page.evaluate(() => ['home', 'pinout', 'pinout-p0-14', 'pinout-dk', 'dk-p0-21', 'pinout-dk840', 'dk840-p1-15', 'inside', 'pins', 'pin-p0-13', 'blocks', 'gotchas', 'memory', 'ratings', 'microbit',
     'lessons', 'setup', 'scores', ...BLOCKS.map(b => 'block-' + b.id), ...LESSONS.map((_, i) => 'lesson-' + (i + 1))]);
   for (const hash of pages) {
     await open(hash);
@@ -95,19 +95,21 @@ async function check(browser, url, { name, ...options }) {
   await page.click('#po-sw');
   assert.strictEqual(await page.locator('.po-table tbody tr').count(), 8, 'the table follows the filter');
 
-  await open('pinout-dk');
-  assert.strictEqual(new Set(await page.$$eval('#dk-draw [data-po]', all => all.map(e => e.dataset.po))).size, 32, 'the DK drawing shows every pin');
-  for (const tag of await page.$$('#dk-draw [data-po]')) {
-    await tag.click();
-    assert.strictEqual(await page.textContent('#dk-box h2'), await tag.getAttribute('data-po'));
-  }
-  await page.click('[data-kind=analog]');
-  assert.strictEqual(await page.locator('#dk-map .on').count(), 8, 'eight analog pins on the nRF52832');
-  await page.click('#dk-sw');
-  assert.strictEqual(await page.locator('#dk-map tbody tr').count(), 8, 'the DK table follows the filter');
-  for (const example of await page.$$('[data-code]')) {
-    await example.click();
-    assert.match(await page.textContent('#dk-code'), /NRF_/);
+  for (const [id, pins, analog] of [['dk', 32, 8], ['dk840', 48, 8]]) {
+    await open('pinout-' + id);
+    assert.strictEqual(new Set(await page.$$eval('#dk-draw [data-po]', all => all.map(e => e.dataset.po))).size, pins, `${id}: the drawing shows every pin`);
+    for (const tag of await page.$$('#dk-draw [data-po]')) {
+      await tag.click();
+      assert.strictEqual(await page.textContent('#dk-box h2'), await tag.getAttribute('data-po'));
+    }
+    await page.click('[data-kind=analog]');
+    assert.strictEqual(await page.locator('#dk-map .on').count(), analog, `${id}: analog pins`);
+    await page.click('#dk-sw');
+    assert.strictEqual(await page.locator('#dk-map tbody tr').count(), analog, `${id}: the table follows the filter`);
+    for (const example of await page.$$('[data-code]')) {
+      await example.click();
+      assert.match(await page.textContent('#dk-code'), /NRF_/);
+    }
   }
 
   await page.fill('#q', 'PIN_CNF');
